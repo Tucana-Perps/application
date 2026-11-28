@@ -1,0 +1,67 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "PriceLand dependency updates (security doc 5.4): grouped, weekly, reviewed by a person, and new releases wait 3 days.",
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigestsToSemver",
+    "schedule:weekly"
+  ],
+  "timezone": "UTC",
+  "minimumReleaseAge": "3 days",
+  "internalChecksFilter": "strict",
+  "ignorePaths": ["**/node_modules/**", "**/target/**"],
+  "labels": ["dependencies"],
+  "prConcurrentLimit": 5,
+  "automerge": false,
+  "osvVulnerabilityAlerts": true,
+  "vulnerabilityAlerts": {
+    "labels": ["dependencies", "security"]
+  },
+  "lockFileMaintenance": {
+    "enabled": true
+  },
+  "packageRules": [
+    {
+      "description": "GitHub Actions: pinned to full commit SHAs, one weekly PR.",
+      "matchManagers": ["github-actions"],
+      "pinDigests": true,
+      "groupName": "GitHub Actions"
+    },
+    {
+      "description": "npm: one weekly PR for all non-major updates. Majors stay separate.",
+      "matchManagers": ["npm"],
+      "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
+      "groupName": "npm non-major"
+    },
+    {
+      "description": "Rust crates outside the Solana stack: one weekly PR for non-major updates.",
+      "matchManagers": ["cargo"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "Rust crates non-major"
+    },
+    {
+      "description": "Solana and Anchor crates: one group, never automatic. Anchor 1.1 is paired with Solana 3.1, so a person checks the pairing and approves the PR from the Dependency Dashboard.",
+      "matchManagers": ["cargo"],
+      "matchPackageNames": [
+        "/^anchor-/",
+        "/^solana-/",
+        "/^solana_/",
+        "/^agave-/",
+        "/^spl-/",
+        "/^litesvm/",
+        "/^chainlink[-_]solana/"
+      ],
+      "groupName": "Solana and Anchor crates",
+      "dependencyDashboardApproval": true,
+      "automerge": false,
+      "labels": ["dependencies", "solana", "manual-review"]
+    },
+    {
+      "description": "Cargo.lock maintenance also moves Solana crates, so it needs the same manual approval.",
+      "matchManagers": ["cargo"],
+      "matchUpdateTypes": ["lockFileMaintenance"],
+      "dependencyDashboardApproval": true,
+      "labels": ["dependencies", "solana", "manual-review"]
+    }
+  ]
+}

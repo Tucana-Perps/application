@@ -21,3 +21,8 @@ test-ledger/
 .vscode/
 .idea/
 *.log
+
+# Key material in other formats, and secret-scan reports (they name files and lines)
+*.pem
+gitleaks-report*
+*.sarif

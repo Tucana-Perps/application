@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# PriceLand pre-commit hook: stop secrets before they enter git history (security doc 4.2).
+# Enable it once per clone with: scripts/setup-hooks.sh
+set -euo pipefail
+
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+
+# 1. File names that are never allowed, checked even without gitleaks.
+#    Mirrors .gitignore: keypair JSON files and .env files (except .env.example).
+blocked=()
+while IFS= read -r -d '' path; do
+  base=${path##*/}
+  case "$base" in
+    .env.example) ;;
+    .env | .env.* | id.json | *keypair*.json) blocked+=("$path") ;;
+  esac
+done < <(git diff --cached --name-only --diff-filter=ACMR -z)
+
+if [ "${#blocked[@]}" -gt 0 ]; then
+  echo "pre-commit: refusing to commit files that usually hold keys or secrets:" >&2
+  printf '  %s\n' "${blocked[@]}" >&2
+  echo "Unstage them with: git restore --staged <file>. Keys live in wallets or offline, never in git." >&2
+  exit 1
+fi
+
+# 2. Content scan with gitleaks, using the repo rules in .gitleaks.toml.
+if ! command -v gitleaks >/dev/null 2>&1; then
+  cat >&2 <<'MSG'
+pre-commit: WARNING: gitleaks is not installed, so staged changes were NOT scanned for secrets.
+  Install the pinned, checksum-verified version:  scripts/install-gitleaks.sh
+  (or: brew install gitleaks). CI scans every push, but by then a secret is already in history.
+MSG
+  exit 0
+fi
+
+if gitleaks git --help >/dev/null 2>&1; then
+  # gitleaks 8.19 and later
+  gitleaks git --pre-commit --staged --config .gitleaks.toml --redact --no-banner --verbose .
+else
+  # older gitleaks
+  gitleaks protect --staged --config .gitleaks.toml --redact --no-banner --verbose
+fi

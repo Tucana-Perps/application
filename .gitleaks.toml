@@ -1,0 +1,46 @@
+# gitleaks rules for PriceLand (security doc 4.2: nothing secret in the repo).
+# Used by the pre-commit hook (.githooks/pre-commit) and the CI "secrets" job.
+# Pinned gitleaks version: scripts/install-gitleaks.sh.
+#
+# A false positive? Prefer an inline `gitleaks:allow` comment on that one line, or add the
+# finding's fingerprint to .gitleaksignore, over widening an allowlist. Allowlists hide real leaks.
+
+title = "PriceLand gitleaks config"
+
+[extend]
+useDefault = true
+
+# A Solana keypair file as written by `solana-keygen`: a JSON array of 64 byte values.
+[[rules]]
+id = "solana-keypair-byte-array"
+description = "Solana keypair (array of 64 byte values)"
+regex = '''\[\s*(?:(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\s*,\s*){63}(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\s*\]'''
+tags = ["solana", "keypair"]
+
+# A 64-byte Solana secret key in base58 is 87 or 88 characters. Transaction signatures have
+# the same shape, so this only fires when a key-like name is being assigned the value.
+[[rules]]
+id = "solana-base58-secret-key"
+description = "Solana secret key in base58 assigned to a key-like name"
+regex = '''(?i)(?:private|secret|keypair|seed|mint[_-]?authority|keeper|signer|payer|wallet)[a-z0-9_.\-]{0,40}["']?\s*(?:=|:|=>|:=)\s*["'`]?([1-9A-HJ-NP-Za-km-z]{86,88})\b'''
+secretGroup = 1
+entropy = 4.0
+keywords = ["private", "secret", "keypair", "seed", "authority", "keeper", "signer", "payer", "wallet"]
+tags = ["solana", "keypair"]
+
+# Files that hold keys by convention. .gitignore excludes them; this catches `git add -f`.
+[[rules]]
+id = "solana-keypair-file"
+description = "Keypair file committed (*keypair*.json or id.json)"
+path = '''(?i)(?:^|/)(?:[^/]*keypair[^/]*|id)\.json$'''
+tags = ["solana", "keypair", "file"]
+
+[[rules]]
+id = "dotenv-file"
+description = "Environment file committed (only .env.example is allowed)"
+path = '''(?:^|/)\.env(?:\.[^/]+)?$'''
+tags = ["env", "file"]
+
+  [[rules.allowlists]]
+  description = "The checked-in template holds names only, never values"
+  paths = ['''(?:^|/)\.env\.example$''']

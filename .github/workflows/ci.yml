@@ -1,0 +1,378 @@
+# PriceLand CI (technical architecture section 4; security doc sections 4.2 and 5.4).
+#
+# Every job that needs a part of the repo (packages, rulebook, program) waits for the "detect"
+# job and is skipped while that part does not exist yet. `hashFiles()` is not allowed in a
+# job-level `if`, so "detect" evaluates it in a step and exposes the results as outputs.
+# Skipped jobs count as passing, so "CI result" is the single check to require on main.
+#
+# Supply chain: every action is pinned to a full commit SHA (the comment names the release),
+# and every downloaded tool is pinned to a version and SHA-256 below. Bump a tool by changing
+# its version and checksum together, taking the checksum from the release's published digest.
+
+name: CI
+
+on:
+  push:
+    branches-ignore:
+      - "renovate/**" # Renovate branches always get a pull request, which runs CI
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash # explicit shell runs with -eo pipefail
+
+env:
+  CARGO_TERM_COLOR: always
+  # Solana CLI (Agave): solana-release-x86_64-unknown-linux-gnu.tar.bz2 from anza-xyz/agave.
+  SOLANA_VERSION: "3.1.10"
+  SOLANA_SHA256: a7205ff29bcf0f7199740225ecae2b85a28ea9668892d5ec21bd9749882984a1
+  # Anchor CLI: anchor-<version>-x86_64-unknown-linux-gnu. The solana-foundation/anchor repo now
+  # redirects to otter-sec/anchor, so the canonical download URL is used.
+  ANCHOR_VERSION: "1.1.2"
+  ANCHOR_SHA256: fdea9979629e9416e5f5e5622ff6c11b8c691d1e559581ece368e903c0c980c1
+  # cargo-audit: cargo-audit-x86_64-unknown-linux-gnu-v<version>.tgz from rustsec/rustsec.
+  CARGO_AUDIT_VERSION: "0.23.0"
+  CARGO_AUDIT_SHA256: b77993532b253fcbf550996d7716465ec3d734d4e74e7f87bfb65a19add0fb59
+  # gitleaks: version and checksums are pinned in scripts/install-gitleaks.sh; keep in step.
+  GITLEAKS_VERSION: "8.30.1"
+
+jobs:
+  detect:
+    name: Detect workspace
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      ts: ${{ steps.detect.outputs.ts }}
+      lockfile: ${{ steps.detect.outputs.lockfile }}
+      rulebook: ${{ steps.detect.outputs.rulebook }}
+      engine_gen: ${{ steps.detect.outputs.engine_gen }}
+      anchor_dir: ${{ steps.detect.outputs.anchor_dir }}
+      vectors: ${{ steps.detect.outputs.vectors }}
+      cargo: ${{ steps.detect.outputs.cargo }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: detect
+        name: Detect which parts of the repo exist
+        env:
+          HAS_TS: ${{ hashFiles('packages/*/package.json', 'apps/*/package.json', 'services/*/package.json') != '' }}
+          HAS_LOCKFILE: ${{ hashFiles('pnpm-lock.yaml') != '' }}
+          HAS_RULEBOOK: ${{ hashFiles('rulebook/errors.json', 'rulebook/bands.json') != '' }}
+          HAS_VECTORS: ${{ hashFiles('tests/solana-vectors/Cargo.toml') != '' }}
+          HAS_PROGRAMS: ${{ hashFiles('programs/*/Cargo.toml') != '' }}
+        run: |
+          engine_gen=false
+          if [ -f packages/engine/package.json ] && jq -e '.scripts["gen:bands"]' packages/engine/package.json > /dev/null; then
+            engine_gen=true
+          fi
+
+          mapfile -t anchor_tomls < <(find . -name Anchor.toml -not -path '*/node_modules/*' -not -path '*/target/*' | sort)
+          anchor_dir=""
+          if [ "${#anchor_tomls[@]}" -gt 1 ]; then
+            echo "::warning::Several Anchor.toml files found; building ${anchor_tomls[0]} only."
+          fi
+          if [ "${#anchor_tomls[@]}" -gt 0 ]; then
+            anchor_dir=$(dirname "${anchor_tomls[0]}")
+            anchor_dir=${anchor_dir#./}
+            anchor_dir=${anchor_dir:-.}
+          elif [ "$HAS_PROGRAMS" = "true" ]; then
+            echo "::warning::programs/ exists but no Anchor.toml was found, so the program job is skipped."
+          fi
+
+          cargo=false
+          if [ -n "$(find . -name Cargo.lock -not -path '*/node_modules/*' -not -path '*/target/*' -print -quit)" ]; then
+            cargo=true
+          fi
+
+          {
+            echo "ts=$HAS_TS"
+            echo "lockfile=$HAS_LOCKFILE"
+            echo "rulebook=$HAS_RULEBOOK"
+            echo "engine_gen=$engine_gen"
+            echo "anchor_dir=$anchor_dir"
+            echo "vectors=$HAS_VECTORS"
+            echo "cargo=$cargo"
+          } | tee -a "$GITHUB_OUTPUT"
+
+          {
+            echo "### Detected"
+            echo "| Part | Present |"
+            echo "|---|---|"
+            echo "| TypeScript workspace packages | $HAS_TS |"
+            echo "| pnpm-lock.yaml | $HAS_LOCKFILE |"
+            echo "| rulebook | $HAS_RULEBOOK |"
+            echo "| engine gen:bands script | $engine_gen |"
+            echo "| Anchor workspace | ${anchor_dir:-none} |"
+            echo "| LiteSVM vectors (tests/solana-vectors) | $HAS_VECTORS |"
+            echo "| Cargo.lock | $cargo |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  ts:
+    name: TypeScript (typecheck, lint, test)
+    needs: detect
+    if: needs.detect.outputs.ts == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Require a committed pnpm-lock.yaml
+        if: needs.detect.outputs.lockfile != 'true'
+        run: |
+          echo "::error file=package.json::pnpm-lock.yaml is missing. Run 'pnpm install' and commit the lockfile; CI installs only from it (security doc 5.4)."
+          exit 1
+
+      # pnpm version comes from "packageManager" in package.json.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm -r run --if-present typecheck
+
+      - name: Lint
+        run: pnpm -r run --if-present lint
+
+      - name: Test
+        run: pnpm -r run --if-present test
+
+  generated:
+    name: Generated-file drift
+    needs: detect
+    if: needs.detect.outputs.rulebook == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Require a committed pnpm-lock.yaml
+        if: needs.detect.outputs.engine_gen == 'true' && needs.detect.outputs.lockfile != 'true'
+        run: |
+          echo "::error file=package.json::pnpm-lock.yaml is missing, so the engine cannot be installed to regenerate rulebook/bands.json."
+          exit 1
+
+      - if: needs.detect.outputs.engine_gen == 'true'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: ${{ needs.detect.outputs.engine_gen == 'true' && 'pnpm' || '' }}
+
+      - name: Install (frozen lockfile)
+        if: needs.detect.outputs.engine_gen == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: Check bands.json, errors.json, ErrorName and VERSION
+        run: scripts/check-generated.sh
+
+  program:
+    name: Solana program (anchor build, LiteSVM vectors)
+    needs: detect
+    if: needs.detect.outputs.anchor_dir != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      ANCHOR_DIR: ${{ needs.detect.outputs.anchor_dir }}
+      TOOLS_DIR: /home/runner/.priceland-tools
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: rust
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master, 2026-11-15
+        with:
+          toolchain: stable
+
+      - name: Restore Solana and Anchor toolchain
+        id: tools-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            /home/runner/.priceland-tools
+            ~/.cache/solana
+          key: solana-${{ env.SOLANA_VERSION }}-${{ env.SOLANA_SHA256 }}-anchor-${{ env.ANCHOR_VERSION }}-${{ env.ANCHOR_SHA256 }}-${{ runner.os }}-${{ runner.arch }}
+
+      - name: Install Solana CLI and Anchor (checksum verified)
+        if: steps.tools-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$TOOLS_DIR/solana" "$TOOLS_DIR/bin"
+          scripts/fetch-verified.sh \
+            "https://github.com/anza-xyz/agave/releases/download/v${SOLANA_VERSION}/solana-release-x86_64-unknown-linux-gnu.tar.bz2" \
+            "$SOLANA_SHA256" "$RUNNER_TEMP/solana-release.tar.bz2"
+          tar -xjf "$RUNNER_TEMP/solana-release.tar.bz2" -C "$TOOLS_DIR/solana"
+          rm -f "$RUNNER_TEMP/solana-release.tar.bz2"
+          scripts/fetch-verified.sh \
+            "https://github.com/otter-sec/anchor/releases/download/v${ANCHOR_VERSION}/anchor-${ANCHOR_VERSION}-x86_64-unknown-linux-gnu" \
+            "$ANCHOR_SHA256" "$TOOLS_DIR/bin/anchor"
+          chmod +x "$TOOLS_DIR/bin/anchor"
+
+      - name: Put the toolchain on PATH and check versions
+        run: |
+          echo "$TOOLS_DIR/solana/solana-release/bin" >> "$GITHUB_PATH"
+          echo "$TOOLS_DIR/bin" >> "$GITHUB_PATH"
+          export PATH="$TOOLS_DIR/solana/solana-release/bin:$TOOLS_DIR/bin:$PATH"
+          rustc --version
+          solana_v=$(solana --version) && echo "$solana_v"
+          anchor_v=$(anchor --version) && echo "$anchor_v"
+          [[ "$solana_v" == *"$SOLANA_VERSION"* ]] || { echo "::error::expected Solana CLI $SOLANA_VERSION"; exit 1; }
+          [[ "$anchor_v" == *"$ANCHOR_VERSION"* ]] || { echo "::error::expected Anchor $ANCHOR_VERSION"; exit 1; }
+
+      - name: Restore Cargo cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            ${{ env.ANCHOR_DIR }}/target/
+            tests/solana-vectors/target/
+            !**/target/deploy/*-keypair.json
+          key: cargo-${{ runner.os }}-${{ steps.rust.outputs.cachekey }}-sol${{ env.SOLANA_VERSION }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            cargo-${{ runner.os }}-${{ steps.rust.outputs.cachekey }}-sol${{ env.SOLANA_VERSION }}-
+
+      - name: Require a committed, up-to-date Cargo.lock
+        working-directory: ${{ env.ANCHOR_DIR }}
+        run: |
+          if [ ! -f Cargo.lock ]; then
+            echo "::error file=${ANCHOR_DIR}/Cargo.toml::Cargo.lock is missing. Commit it; CI builds only from the lockfile (security doc 5.4)."
+            exit 1
+          fi
+          cargo metadata --locked --format-version 1 > /dev/null
+
+      - name: anchor build
+        working-directory: ${{ env.ANCHOR_DIR }}
+        run: anchor build
+
+      - name: LiteSVM vector tests (cargo test --locked)
+        if: needs.detect.outputs.vectors == 'true'
+        run: cargo test --locked --manifest-path tests/solana-vectors/Cargo.toml
+
+  audit:
+    name: Dependency audit (report only)
+    needs: detect
+    if: needs.detect.outputs.lockfile == 'true' || needs.detect.outputs.cargo == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      # Day one: findings are reported as warnings and do not fail CI, because the Solana crate
+      # tree carries known advisories we cannot fix yet. Set to "true" once triaged
+      # (CONTRIBUTING.md, "Dependency audits").
+      AUDIT_BLOCKING: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - if: needs.detect.outputs.lockfile == 'true'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - if: needs.detect.outputs.lockfile == 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: pnpm audit --prod
+        if: needs.detect.outputs.lockfile == 'true'
+        run: |
+          if pnpm audit --prod; then
+            echo "pnpm audit: no known vulnerabilities in production dependencies."
+          else
+            echo "::warning title=pnpm audit::pnpm audit --prod reported vulnerabilities; see this step's log."
+            if [ "$AUDIT_BLOCKING" = "true" ]; then exit 1; fi
+          fi
+
+      - name: Install cargo-audit (checksum verified)
+        if: needs.detect.outputs.cargo == 'true'
+        run: |
+          scripts/fetch-verified.sh \
+            "https://github.com/rustsec/rustsec/releases/download/cargo-audit/v${CARGO_AUDIT_VERSION}/cargo-audit-x86_64-unknown-linux-gnu-v${CARGO_AUDIT_VERSION}.tgz" \
+            "$CARGO_AUDIT_SHA256" "$RUNNER_TEMP/cargo-audit.tgz"
+          mkdir -p "$RUNNER_TEMP/cargo-audit"
+          tar -xzf "$RUNNER_TEMP/cargo-audit.tgz" -C "$RUNNER_TEMP/cargo-audit" --strip-components=1
+          echo "$RUNNER_TEMP/cargo-audit" >> "$GITHUB_PATH"
+
+      - name: cargo audit
+        if: needs.detect.outputs.cargo == 'true'
+        run: |
+          found=0
+          while IFS= read -r lock; do
+            echo "::group::cargo audit --file $lock"
+            if ! cargo-audit audit --file "$lock"; then
+              found=1
+              echo "::warning file=${lock#./},title=cargo audit::cargo audit reported advisories for $lock; see this step's log."
+            fi
+            echo "::endgroup::"
+          done < <(find . -name Cargo.lock -not -path '*/node_modules/*' -not -path '*/target/*' | sort)
+          if [ "$found" -ne 0 ] && [ "$AUDIT_BLOCKING" = "true" ]; then exit 1; fi
+
+  secrets:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read # gitleaks-action lists the pull request's commits
+    env:
+      # Organization repos need a (free) gitleaks-action license. Without one, the same scan runs
+      # with the pinned gitleaks CLI instead, so the job never silently passes.
+      HAS_GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE != '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: gitleaks (official action)
+        if: env.HAS_GITLEAKS_LICENSE == 'true'
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
+          GITLEAKS_CONFIG: .gitleaks.toml
+          GITLEAKS_ENABLE_COMMENTS: "false"
+
+      - name: gitleaks (pinned CLI, full history)
+        if: env.HAS_GITLEAKS_LICENSE != 'true'
+        run: |
+          echo "::notice title=gitleaks::GITLEAKS_LICENSE is not set, so the official action is skipped and the pinned gitleaks CLI scans the full history instead."
+          BIN_DIR="$RUNNER_TEMP/bin" scripts/install-gitleaks.sh
+          "$RUNNER_TEMP/bin/gitleaks" git --config .gitleaks.toml --redact --no-banner --verbose .
+
+  ci-result:
+    name: CI result
+    if: always()
+    needs: [detect, ts, generated, program, audit, secrets]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Fail if any job failed or was cancelled
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          if echo "$RESULTS" | jq -e 'any(.[]; .result == "failure" or .result == "cancelled")' > /dev/null; then
+            exit 1
+          fi
