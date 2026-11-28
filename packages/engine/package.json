@@ -1,0 +1,8 @@
+{
+  "name": "@priceland/engine",
+  "version": "0.1.0",
+  "description": "PriceLand reference engine: the executable rulebook",
+  "type": "module",
+  "exports": { ".": { "types": "./src/index.ts", "default": "./src/index.ts" } },
+  "scripts": {}
+}

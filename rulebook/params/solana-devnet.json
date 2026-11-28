@@ -1,0 +1,49 @@
+{
+  "rulebook": "1.0.0",
+  "deployment": "solana-devnet",
+  "genesis": "1795824000",
+  "periodLen": "3600",
+  "openAheadPeriods": "24",
+  "lockWindowSecs": "600",
+  "minBid": "1000000",
+  "raise": {
+    "maxRaiseBps": "1000",
+    "bidderDiscountBps": {
+      "2": "125",
+      "3": "250"
+    },
+    "distanceDiscountBps": [
+      {
+        "maxDistance": "10",
+        "bps": "250"
+      },
+      {
+        "maxDistance": "50",
+        "bps": "125"
+      }
+    ]
+  },
+  "lockMultiplierBps": "12000",
+  "lockFeeBps": "500",
+  "takeBps": "1000",
+  "maxGapSecs": "60",
+  "maxStalenessSecs": "30",
+  "sweepDelaySecs": "604800",
+  "bands": {
+    "p0": "100000000000",
+    "r": "1001000000000000000",
+    "scale": "1000000000000000000",
+    "bandCount": "9216"
+  },
+  "oracle": {
+    "kind": "chainlink-solana",
+    "feed": "6PxBx93S8x3tno1TsFZwT5VqP8drrRCbCXygEXYNkFJe",
+    "program": "HEvSKofvBgfaexv23kMabbYqxasxU3mQ4ibBMEmJWHny",
+    "decimals": 8
+  },
+  "usdc": {
+    "decimals": 6,
+    "mint": "to be set at deploy"
+  },
+  "athBandSeed": "to be set at deploy (signed off by project owner)"
+}

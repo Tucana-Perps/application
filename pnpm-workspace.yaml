@@ -1,0 +1,8 @@
+packages:
+  - packages/*
+  - apps/*
+  - services/*
+
+# Security doc 5.4: new releases wait 3 days; only listed packages may run install scripts.
+minimumReleaseAge: 4320
+onlyBuiltDependencies: []
