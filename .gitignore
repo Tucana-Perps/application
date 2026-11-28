@@ -1,0 +1,23 @@
+# Secrets (see docs/superpowers/specs/2026-11-28-priceland-security.md, section 4.2)
+.env
+.env.*
+!.env.example
+*keypair*.json
+id.json
+target/deploy/*-keypair.json
+
+# Build output
+node_modules/
+target/
+dist/
+.next/
+.turbo/
+coverage/
+test-ledger/
+.anchor/
+
+# Editors and OS
+.DS_Store
+.vscode/
+.idea/
+*.log
