@@ -36,12 +36,36 @@ GLIBC 2.39 meets Anchor 1.1's requirement, so the prebuilt binaries work here.
 | **E2E tests** | Playwright |
 | **HyperEVM, later** | Solidity 0.8.x, Foundry, viem, wagmi |
 
+## 2a. Ready-made building blocks (what we don't build ourselves)
+
+To save time, every common piece comes from an existing library. Only what is unique to PriceLand is custom.
+
+| Need | Ready-made piece | What we still write |
+|---|---|---|
+| **Candlestick price chart** | TradingView `lightweight-charts` (Apache-2.0; keep its attribution logo on, as the licence requires) | Data feed: history from Hyperliquid's free `candleSnapshot` (1-minute candles); live ticks from the Chainlink devnet feed folded into the current candle. The chart is labelled "display only"; settlement uses Chainlink alone. Plus band lines drawn on the chart. |
+| **Wallet connection** | `@solana/kit-plugin-wallet` + its React hooks (`useWallets`, `useConnect`, `useConnectedWallet`). Wallet Standard finds Phantom, Solflare and Backpack automatically. | One "Connect wallet" dialog: a shadcn `Dialog` listing the detected wallets. About one component. |
+| **Program client** | Codama generates typed instructions, account decoders and PDA helpers from the Anchor IDL | Nothing: no hand-written serialisation |
+| **Sending transactions** | `@solana/kit` plugin client: simulation, blockhash, confirmation | Error messages mapped from `rulebook/errors.json` |
+| **Live account data** | `@solana/react` hooks + TanStack Query adapter; websocket subscriptions | Which accounts each screen watches |
+| **UI components** | shadcn/ui: Dialog, Drawer (slot panel), Table, Tabs, Tooltip, Button, Input; `sonner` toasts | Layout and styling |
+| **Big grid** | `@tanstack/react-virtual` (only if needed) | The land grid itself. No library fits a price × time land map, so it stays custom. |
+| **Animations** | `motion` (Framer Motion): rent counter, new-bid flash, lock effect | Which moments get animated |
+| **Number formatting** | `Intl.NumberFormat` | Shared format helpers for USDC, BTC price and percentages |
+| **Faucet protection** | `@upstash/ratelimit`, Turnstile React widget | The faucet API route |
+| **Explorer links** | Solana Explorer / Solscan URLs with `?cluster=devnet` | Link helper |
+| **Chainlink read on-chain** | `chainlink_solana` crate; Chainlink's `solana-starter-kit` as the example | The checkpoint adapter |
+| **Token handling on-chain** | `anchor-spl` (`transfer_checked`, token accounts) | Nothing extra |
+| **Program tests** | LiteSVM, Surfpool | The vector-replay harness |
+| **Keeper hosting** | Fly.io machine with a `Dockerfile` | The keeper loop (about 150 lines) |
+
+**What stays custom:** the engine (the rules), the Anchor program, the land grid, the slot panel's bid and lock flow, and the keeper loop. That is the PriceLand-specific work.
+
 ## 3. Services and hosting
 
 | Service | Used for | Plan | Account needed |
 |---|---|---|---|
 | Vercel | Web app and faucet API | Free | Yes |
-| Fly.io | Keeper (one always-on machine) | Free or low-cost tier | Yes |
+| Fly.io (confirmed 2026-11-28) | Keeper: one always-on machine. Vercel can't run it, because its functions time out and its scheduled jobs run at most once a minute. | Pay as you go, about $2–5/month for the smallest machine. There is no free tier for new accounts. | Yes |
 | Helius | Devnet RPC and websockets. The public devnet RPC is the fallback. | Free | Yes |
 | Upstash | Faucet rate limit per wallet and per IP | Free | Yes |
 | Cloudflare Turnstile | Bot check on the faucet | Free | Yes |
@@ -59,4 +83,4 @@ GLIBC 2.39 meets Anchor 1.1's requirement, so the prebuilt binaries work here.
 ## 5. Decisions (approved 2026-11-28)
 
 1. **Anchor 1.1** for the program, not Pinocchio.
-2. **Hosting and services:** Vercel, Fly.io, and the free tiers of Helius and Upstash.
+2. **Hosting and services:** Vercel, Fly.io (low-cost, confirmed 2026-11-28), and the free tiers of Helius and Upstash.
