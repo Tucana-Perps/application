@@ -19,7 +19,7 @@ RUN pnpm --filter @priceland/keeper build \
 FROM node:22-slim AS runtime
 ENV NODE_ENV=production HEALTH_PORT=8080
 WORKDIR /app
-# Layout keeps services/keeper/dist/rules -> ../../../../rulebook/params resolvable.
+# dist/main.js finds rulebook/params by walking up from services/keeper/dist (or set PARAMS_FILE).
 COPY --from=build --chown=root:root /out /app
 USER node
 EXPOSE 8080

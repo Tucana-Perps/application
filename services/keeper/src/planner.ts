@@ -1,14 +1,21 @@
 // Pure planning for the two permissionless instructions the keeper sends.
 //
-// Semantics follow rulebook/CONTRACT.md ("Checkpoint", "OpenPeriod", "Bands"). The band and period
-// helpers are local copies (src/rules); @priceland/engine will replace them once it ships, and the
-// planner should then call the engine directly.
+// Semantics follow rulebook/CONTRACT.md ("Checkpoint", "OpenPeriod", "Bands"). Band and period math
+// come from @priceland/engine, the executable rulebook; the account layout follows
+// programs/priceland/src/instructions/public_checkpoint.rs.
 
+import { band as bandOf, creditPieces, maxBig, minBig, periodOf, type Params } from "@priceland/engine";
 import type { Address } from "@solana/kit";
 import type { PdaCache } from "./pdas.js";
-import { bandOf } from "./rules/bands.js";
-import type { Params } from "./rules/params.js";
-import { floorDiv, MAX_PERIOD, maxBig, minBig, periodStart } from "./rules/time.js";
+
+/** Largest p in the u32 seed space ("period", p: u32). */
+export const MAX_PERIOD = 0xffff_ffffn;
+
+/** floor(a / b) for b > 0 (bigint `/` truncates toward zero). */
+export function floorDiv(a: bigint, b: bigint): bigint {
+  const q = a / b;
+  return a % b !== 0n && a < 0n ? q - 1n : q;
+}
 
 export interface Observation {
   /** 1e-8 USD */
@@ -46,11 +53,21 @@ export interface CheckpointPlan {
   /** Length of [prev.time, obs.time); 0 when there is no previous checkpoint. */
   intervalSecs: bigint;
   creditedSecs: bigint;
-  /** Periods the credited interval touches, in order. Their Period PDAs are passed. */
-  periods: bigint[];
-  /** Slot (q, prev.band) for every touched period q. Their Slot PDAs are passed. */
-  slots: { p: bigint; i: bigint }[];
+  /**
+   * Remaining-account pairs [Period(q), Slot(q, prev.band)] for q0 = period(max(prev.time, genesis))
+   * and q0 + 1, as public_checkpoint expects. Empty without a previous checkpoint. Both pairs are
+   * always passed: the program ignores an unused second pair, and passing it means the keeper never
+   * has to predict whether the credited interval crosses a boundary.
+   */
+  pairs: CheckpointPair[];
   expectedRejection: ExpectedRejection | null;
+}
+
+export interface CheckpointPair {
+  /** Period q. */
+  p: bigint;
+  /** Band b = prev.band. */
+  i: bigint;
 }
 
 export interface PlanCheckpointInput {
@@ -71,17 +88,21 @@ export interface PlanCheckpointInput {
  * period boundaries. Time before genesis belongs to no period and is dropped.
  */
 export function creditedPieces(params: Params, from: bigint, to: bigint): CreditedPiece[] {
-  if (to <= from) return [];
-  const end = minBig(to, from + params.maxGapSecs);
-  let start = maxBig(from, params.genesis);
   const pieces: CreditedPiece[] = [];
-  while (start < end) {
-    const q = (start - params.genesis) / params.periodLen;
-    const pieceEnd = minBig(end, periodStart(params, q + 1n));
-    pieces.push({ p: q, start, end: pieceEnd, secs: pieceEnd - start });
-    start = pieceEnd;
+  for (const { p, start, secs } of creditPieces(params, from, to)) {
+    if (p !== null) pieces.push({ p, start, end: start + secs, secs });
   }
   return pieces;
+}
+
+/** The [Period(q), Slot(q, b)] pairs public_checkpoint takes after a checkpoint at `prev`. */
+export function checkpointPairs(params: Params, prev: PrevCheckpoint | null): CheckpointPair[] {
+  if (!prev) return [];
+  const q0 = periodOf(params, maxBig(prev.time, params.genesis));
+  if (q0 === null || q0 > MAX_PERIOD) return [];
+  const pairs: CheckpointPair[] = [{ p: q0, i: prev.band }];
+  if (q0 < MAX_PERIOD) pairs.push({ p: q0 + 1n, i: prev.band });
+  return pairs;
 }
 
 export function planCheckpoint({ params, prev, obs, now, clockToleranceSecs = 0n }: PlanCheckpointInput): CheckpointPlan {
@@ -96,7 +117,6 @@ export function planCheckpoint({ params, prev, obs, now, clockToleranceSecs = 0n
   else if (band === null) expectedRejection = "PriceOutOfRange";
 
   const pieces = prev ? creditedPieces(params, prev.time, obs.time) : [];
-  const periods = pieces.map((piece) => piece.p);
   return {
     obs,
     band,
@@ -104,8 +124,7 @@ export function planCheckpoint({ params, prev, obs, now, clockToleranceSecs = 0n
     pieces,
     intervalSecs: prev && obs.time > prev.time ? obs.time - prev.time : 0n,
     creditedSecs: pieces.reduce((sum, piece) => sum + piece.secs, 0n),
-    periods,
-    slots: prev ? periods.map((p) => ({ p, i: prev.band })) : [],
+    pairs: checkpointPairs(params, prev),
     expectedRejection,
   };
 }
@@ -133,8 +152,10 @@ export function planOpenPeriods(params: Params, now: bigint, isOpen: (p: bigint)
 export interface CheckpointAccounts {
   config: Address;
   oracle: Address;
-  periods: { p: bigint; address: Address }[];
-  slots: { p: bigint; i: bigint; address: Address }[];
+  /** Anchor #[event_cpi] authority PDA. */
+  eventAuthority: Address;
+  /** Remaining accounts, in order: pairs[0].period, pairs[0].slot, pairs[1].period, pairs[1].slot. */
+  pairs: { p: bigint; i: bigint; period: Address; slot: Address }[];
 }
 
 export interface OpenPeriodAccounts {
@@ -147,12 +168,17 @@ export async function deriveCheckpointAccounts(
   oracle: Address,
   plan: CheckpointPlan,
 ): Promise<CheckpointAccounts> {
-  const [config, periods, slots] = await Promise.all([
+  const [config, eventAuthority, pairs] = await Promise.all([
     pdas.config(),
-    Promise.all(plan.periods.map(async (p) => ({ p, address: await pdas.period(p) }))),
-    Promise.all(plan.slots.map(async ({ p, i }) => ({ p, i, address: await pdas.slot(p, i) }))),
+    pdas.eventAuthority(),
+    Promise.all(
+      plan.pairs.map(async ({ p, i }) => {
+        const [period, slot] = await Promise.all([pdas.period(p), pdas.slot(p, i)]);
+        return { p, i, period, slot };
+      }),
+    ),
   ]);
-  return { config, oracle, periods, slots };
+  return { config, oracle, eventAuthority, pairs };
 }
 
 export async function deriveOpenPeriodAccounts(pdas: PdaCache, p: bigint): Promise<OpenPeriodAccounts> {

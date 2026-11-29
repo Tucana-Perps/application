@@ -11,7 +11,7 @@ primary_region = "iad"
   ignorefile = "Dockerfile.dockerignore"
 
 [env]
-  MODE = "dry-run" # switch to "send" once the program client exists and secrets are set
+  MODE = "dry-run" # switch to "send" once the program is initialized on devnet and secrets are set
   HEALTH_PORT = "8080"
   LOG_LEVEL = "info"
   # RPC_URL, WS_URL, KEEPER_KEYPAIR and PRICELAND_PROGRAM_ID come from `fly secrets set`.

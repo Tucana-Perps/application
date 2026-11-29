@@ -1,16 +1,18 @@
+import { inOpenWindow, lower as bandLower, periodOf, periodStart } from "@priceland/engine";
 import { address, getProgramDerivedAddress } from "@solana/kit";
 import { describe, expect, it } from "vitest";
-import { configSeeds, PdaCache, periodSeeds, slotSeeds } from "../src/pdas.js";
+import { PdaCache } from "../src/pdas.js";
 import {
+  checkpointPairs,
   creditedPieces,
   deriveCheckpointAccounts,
   deriveOpenPeriodAccounts,
+  floorDiv,
+  MAX_PERIOD,
   openablePeriods,
   planCheckpoint,
   planOpenPeriods,
 } from "../src/planner.js";
-import { bandLower } from "../src/rules/bands.js";
-import { floorDiv, periodOf, periodStart } from "../src/rules/time.js";
 import { devnetParams, FEED } from "./helpers.js";
 
 const { params } = devnetParams();
@@ -93,29 +95,49 @@ describe("planCheckpoint", () => {
     const plan = planCheckpoint({ params, prev: null, obs: { price: PRICE_4083, time: T(13n) + 5n } });
     expect(plan.band).toBe(4083n);
     expect(plan.pieces).toEqual([]);
-    expect(plan.periods).toEqual([]);
-    expect(plan.slots).toEqual([]);
+    expect(plan.pairs).toEqual([]);
     expect(plan.expectedRejection).toBeNull();
   });
 
-  it("credits the previous band (not the new one) in the touched period", () => {
+  it("credits the previous band (not the new one) and passes pairs for q0 and q0 + 1", () => {
     const plan = planCheckpoint({ params, prev, obs: { price: PRICE_4083, time: prev.time + 3n } });
     expect(plan.band).toBe(4083n);
-    expect(plan.periods).toEqual([13n]);
-    expect(plan.slots).toEqual([{ p: 13n, i: 4082n }]);
+    expect(plan.pieces.map((x) => x.p)).toEqual([13n]);
+    expect(plan.pairs).toEqual([
+      { p: 13n, i: 4082n },
+      { p: 14n, i: 4082n },
+    ]);
     expect(plan.creditedSecs).toBe(3n);
     expect(plan.intervalSecs).toBe(3n);
   });
 
-  it("passes both periods and both slots across a boundary", () => {
+  it("passes the same two pairs across a boundary, and credits both pieces", () => {
     const p2 = { time: T(14n) - 1n, band: 4082n };
     const plan = planCheckpoint({ params, prev: p2, obs: { price: PRICE_4083, time: T(14n) + 2n } });
-    expect(plan.periods).toEqual([13n, 14n]);
-    expect(plan.slots).toEqual([
+    expect(plan.pairs).toEqual([
       { p: 13n, i: 4082n },
       { p: 14n, i: 4082n },
     ]);
-    expect(plan.pieces.map((x) => x.secs)).toEqual([1n, 2n]);
+    expect(plan.pieces.map((x) => [x.p, x.secs])).toEqual([
+      [13n, 1n],
+      [14n, 2n],
+    ]);
+  });
+
+  it("q0 is period(max(lastObs.time, genesis)), as public_checkpoint derives it", () => {
+    expect(checkpointPairs(params, null)).toEqual([]);
+    // A previous checkpoint exactly on a boundary belongs to the new period.
+    expect(checkpointPairs(params, { time: T(14n), band: 7n }).map((x) => x.p)).toEqual([14n, 15n]);
+    expect(checkpointPairs(params, { time: T(14n) - 1n, band: 7n }).map((x) => x.p)).toEqual([13n, 14n]);
+    // Before genesis: q0 = 0, even when the credited interval ends before genesis.
+    expect(checkpointPairs(params, { time: G - 1000n, band: 7n })).toEqual([
+      { p: 0n, i: 7n },
+      { p: 1n, i: 7n },
+    ]);
+    // At the top of the u32 seed space only the first pair exists.
+    const top = { time: T(MAX_PERIOD), band: 1n };
+    expect(checkpointPairs(params, top)).toEqual([{ p: MAX_PERIOD, i: 1n }]);
+    expect(checkpointPairs(params, { time: T(MAX_PERIOD + 1n), band: 1n })).toEqual([]);
   });
 
   it("caps a long gap at maxGapSecs", () => {
@@ -162,6 +184,16 @@ describe("open periods", () => {
     expect(planOpenPeriods(params, now, () => false)).toHaveLength(25);
   });
 
+  it("agrees with the engine's OpenPeriod window", () => {
+    for (const now of [G - 30n * L, G - 24n * L, G - 1n, G, T(13n) + 400n, T(14n) - 1n, T(40n)]) {
+      const range = openablePeriods(params, now);
+      for (let p = 0n; p < 80n; p++) {
+        const inRange = range !== null && range.first <= p && p <= range.last;
+        expect(inRange, `now=${now} p=${p}`).toBe(inOpenWindow(params, p, now));
+      }
+    }
+  });
+
   it("matches the CONTRACT window exactly at its edges", () => {
     // p becomes openable at T(p) − 24 × L and stays openable until T(p) + L.
     const p = 40n;
@@ -190,33 +222,26 @@ describe("open periods", () => {
   });
 });
 
-describe("PDAs", () => {
-  it("encodes seeds as in the technical architecture (u32 LE period, u16 LE band)", () => {
-    expect(configSeeds().map((s) => Buffer.from(s).toString())).toEqual(["config"]);
-    const [pTag, pBytes] = periodSeeds(13n);
-    expect(Buffer.from(pTag!).toString()).toBe("period");
-    expect([...pBytes!]).toEqual([13, 0, 0, 0]);
-    const [sTag, sp, si] = slotSeeds(0x01020304n, 4083n);
-    expect(Buffer.from(sTag!).toString()).toBe("slot");
-    expect([...sp!]).toEqual([4, 3, 2, 1]);
-    expect([...si!]).toEqual([4083 & 0xff, 4083 >> 8]);
-  });
+describe("PDAs (generated helpers, cross-checked against literal seed bytes)", () => {
+  const literal = async (seeds: Uint8Array[]) => (await getProgramDerivedAddress({ programAddress: PROGRAM, seeds }))[0];
 
-  it("rejects values outside the seed integer widths", () => {
-    expect(() => periodSeeds(2n ** 32n)).toThrow();
-    expect(() => slotSeeds(1n, 65536n)).toThrow();
-  });
-
-  it("derives the same addresses as getProgramDerivedAddress with literal seed bytes", async () => {
+  it("derives the same addresses as getProgramDerivedAddress with literal seeds (u32 LE period, u16 LE band)", async () => {
     const pdas = new PdaCache(PROGRAM);
-    const literal = async (seeds: Uint8Array[]) =>
-      (await getProgramDerivedAddress({ programAddress: PROGRAM, seeds }))[0];
     expect(await pdas.config()).toBe(await literal([Buffer.from("config")]));
+    expect(await pdas.eventAuthority()).toBe(await literal([Buffer.from("__event_authority")]));
     expect(await pdas.period(13n)).toBe(await literal([Buffer.from("period"), Uint8Array.of(13, 0, 0, 0)]));
+    expect(await pdas.period(0x01020304n)).toBe(await literal([Buffer.from("period"), Uint8Array.of(4, 3, 2, 1)]));
     expect(await pdas.slot(13n, 4083n)).toBe(
       await literal([Buffer.from("slot"), Uint8Array.of(13, 0, 0, 0), Uint8Array.of(0xf3, 0x0f)]),
     );
     expect(await pdas.period(13n)).not.toBe(await pdas.period(14n));
+  });
+
+  it("rejects values outside the seed integer widths", async () => {
+    const pdas = new PdaCache(PROGRAM);
+    await expect(pdas.period(2n ** 32n)).rejects.toThrow(RangeError);
+    await expect(pdas.period(-1n)).rejects.toThrow(RangeError);
+    await expect(pdas.slot(1n, 65536n)).rejects.toThrow(RangeError);
   });
 
   it("derives checkpoint and open-period account sets from a plan", async () => {
@@ -229,13 +254,10 @@ describe("PDAs", () => {
     const accounts = await deriveCheckpointAccounts(pdas, address(FEED), plan);
     expect(accounts.oracle).toBe(FEED);
     expect(accounts.config).toBe(await pdas.config());
-    expect(accounts.periods).toEqual([
-      { p: 13n, address: await pdas.period(13n) },
-      { p: 14n, address: await pdas.period(14n) },
-    ]);
-    expect(accounts.slots).toEqual([
-      { p: 13n, i: 4082n, address: await pdas.slot(13n, 4082n) },
-      { p: 14n, i: 4082n, address: await pdas.slot(14n, 4082n) },
+    expect(accounts.eventAuthority).toBe(await pdas.eventAuthority());
+    expect(accounts.pairs).toEqual([
+      { p: 13n, i: 4082n, period: await pdas.period(13n), slot: await pdas.slot(13n, 4082n) },
+      { p: 14n, i: 4082n, period: await pdas.period(14n), slot: await pdas.slot(14n, 4082n) },
     ]);
     expect(await deriveOpenPeriodAccounts(pdas, 20n)).toEqual({ config: await pdas.config(), period: await pdas.period(20n) });
   });

@@ -8,18 +8,25 @@
     "node": ">=22"
   },
   "main": "dist/main.js",
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
-    "start": "tsc -p tsconfig.build.json && node --env-file-if-exists=.env dist/main.js",
+    "build": "tsc -p tsconfig.build.json && node scripts/bundle.mjs",
+    "start": "pnpm run build && node --env-file-if-exists=.env dist/main.js",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@solana/kit": "7.1.1"
+    "@priceland/client-solana": "workspace:*",
+    "@priceland/engine": "workspace:*",
+    "@solana/kit": "8.6.0",
+    "@solana/program-client-core": "8.6.0"
   },
   "devDependencies": {
     "@types/node": "22.20.7",
+    "litesvm": "1.6.2",
+    "rolldown": "1.2.19",
     "typescript": "5.9.3",
     "vitest": "5.1.2"
   }

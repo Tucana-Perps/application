@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { bandLower, bandOf, bandPow, lowerTable } from "../src/rules/bands.js";
+// Cross-check of the @priceland/engine band math the keeper uses (it replaced the keeper's local copy).
+import { band as bandOf, lower as bandLower, lowerTable, pow as bandPow } from "@priceland/engine";
 import { devnetParams } from "./helpers.js";
 
 const { bands } = devnetParams().params;
