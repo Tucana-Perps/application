@@ -1,0 +1,181 @@
+{
+  "name": "expects-ok-but-rejected",
+  "rulebook": "1.0.0",
+  "params": "solana-devnet",
+  "athBandSeed": "4200",
+  "steps": [
+    {
+      "now": "1796180400",
+      "action": {
+        "type": "Fund",
+        "user": "alice",
+        "amount": "100000000"
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "action": {
+        "type": "Fund",
+        "user": "bob",
+        "amount": "100000000"
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "action": {
+        "type": "Register",
+        "user": "alice"
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "action": {
+        "type": "Register",
+        "user": "alice"
+      },
+      "expect": {
+        "ok": false,
+        "error": "AlreadyRegistered"
+      }
+    },
+    {
+      "action": {
+        "type": "Register",
+        "user": "bob"
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "action": {
+        "type": "OpenPeriod",
+        "p": "100"
+      },
+      "expect": {
+        "ok": true,
+        "state": {
+          "period[100].sumTop": "0"
+        }
+      }
+    },
+    {
+      "action": {
+        "type": "Bid",
+        "user": "alice",
+        "slot": [
+          100,
+          4210
+        ],
+        "amount": "10000000"
+      },
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[100,4210].topBidder": "alice",
+          "slot[100,4210].bidders": [
+            "alice"
+          ],
+          "escrow": "10000000",
+          "wallet[alice]": "90000000"
+        },
+        "events": [
+          {
+            "type": "BidPlaced",
+            "user": "alice",
+            "p": "100",
+            "i": "4210",
+            "amount": "10000000",
+            "refunded": null,
+            "refundAmount": "0"
+          }
+        ]
+      }
+    },
+    {
+      "now": "1796183990",
+      "action": {
+        "type": "Lock",
+        "user": "bob",
+        "slot": [
+          100,
+          4210
+        ],
+        "maxCost": "12599999"
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "action": {
+        "type": "Lock",
+        "user": "bob",
+        "slot": [
+          "100",
+          "4210"
+        ],
+        "maxCost": "12600000"
+      },
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[100,4210].topBidder": "bob",
+          "slot[100,4210].topBid": "12000000",
+          "slot[100,4210].locked": true,
+          "ledger.treasury": "600000",
+          "config.ledger.treasury": "600000",
+          "player[alice].refundAmount": "10000000",
+          "period[100].sumTop": "12000000",
+          "slot[100,4211].topBidder": null,
+          "wallet[carol]": "0"
+        },
+        "events": [
+          {
+            "type": "Locked",
+            "user": "bob",
+            "p": "100",
+            "i": 4210,
+            "lockBid": "12000000",
+            "fee": "600000"
+          }
+        ]
+      }
+    },
+    {
+      "action": {
+        "type": "Checkpoint",
+        "obs": {
+          "price": "6000000000000",
+          "time": "1796183980"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "state": {
+          "config.lastObs.band": "4096",
+          "config.athBand": "4200"
+        }
+      }
+    },
+    {
+      "action": {
+        "type": "WithdrawRefund",
+        "user": "alice"
+      },
+      "expect": {
+        "ok": true,
+        "state": {
+          "wallet[alice]": "100000000",
+          "player[alice].refundAmount": "0"
+        }
+      }
+    }
+  ]
+}

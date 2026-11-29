@@ -3,6 +3,36 @@
   "version": "0.1.0",
   "description": "PriceLand reference engine: the executable rulebook",
   "type": "module",
-  "exports": { ".": { "types": "./src/index.ts", "default": "./src/index.ts" } },
-  "scripts": {}
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    }
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "gen:errors": "node scripts/gen-errors.mjs",
+    "gen:bands": "tsc -p tsconfig.build.json && node scripts/gen-bands.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "fast-check": "4.11.0",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  }
 }

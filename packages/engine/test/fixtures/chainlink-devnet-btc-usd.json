@@ -1,0 +1,21 @@
+{
+  "source": "getAccountInfo(\"6PxBx93S8x3tno1TsFZwT5VqP8drrRCbCXygEXYNkFJe\", {encoding:\"base64\"}) on https://api.devnet.solana.com",
+  "fetchedAt": "2026-11-28",
+  "contextSlot": "527234293",
+  "address": "6PxBx93S8x3tno1TsFZwT5VqP8drrRCbCXygEXYNkFJe",
+  "owner": "HEvSKofvBgfaexv23kMabbYqxasxU3mQ4ibBMEmJWHny",
+  "lamports": "2616961",
+  "space": 248,
+  "data": "YLNFQoCBSXUCAWQUUYa2ANnUYYrbqZcNlEBTsnm1vMbAD/Shxwnxadi/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABFXU05ivQaV0Xjou8dqyy49hlZhOlxQlrxzg8JO7itgEJUQyAvIFVTRAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAAAADW04ECAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADu9GwfAAAAADbPCmsAAAAA+GOvPGIFAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+  "expected": {
+    "description": "BTC / USD",
+    "version": "2",
+    "decimals": "8",
+    "latestRoundId": "42062806",
+    "liveLength": "1",
+    "liveCursor": "0",
+    "slot": "527234286",
+    "timestamp": "1795870518",
+    "answer": "5919483061240"
+  }
+}
