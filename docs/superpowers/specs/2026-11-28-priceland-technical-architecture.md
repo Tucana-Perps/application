@@ -57,13 +57,13 @@ Not yet built: an instruction that closes a claimed and swept slot and returns i
 
 ## 2. Keeper
 
-- A TypeScript service on Node 22 (`services/keeper`), using `@solana/kit` (currently 7.1.1 in this package) and, once wired in, the Codama-generated client.
+- A TypeScript service on Node 22 (`services/keeper`), using `@solana/kit` 8.6.0, the Codama-generated client and the engine.
 - **Loop:**
   1. Subscribe over websocket to the Chainlink feed account, polling `getAccountInfo` while the socket is down or silent. Separately, call `public_open_period` for every period within `OPEN_AHEAD` that isn't open yet.
   2. On each new round, check the owner, decode it, check 8 decimals, dedupe by timestamp, and compute the band and periods.
   3. Derive the `[Period, Slot]` accounts and send `public_checkpoint`, after a simulation and with a small priority fee.
   4. On failure, retry with a fresh blockhash. A rejected "no new round" (`OracleNotNewer`) or `PeriodAlreadyOpen` is expected and ignored.
-- **As built (2026-11-29):** `MODE=dry-run` (the default) logs the planned instructions and accounts and sends nothing. `MODE=send` refuses to start until the instruction builders from `packages/client-solana` are wired into its sender. Band and period maths are still local copies, to be replaced by `@priceland/engine`.
+- **As built (2026-11-29):** `MODE=dry-run` (the default) logs the planned instructions and accounts and sends nothing. `MODE=send` builds `public_checkpoint` and `public_open_period` with the generated client, reads `Config.last_obs` at startup and after an `OracleNotNewer` (so several keepers can run side by side), and refuses to start if Config doesn't exist. Band and period maths come from `@priceland/engine`. Send mode is tested against the real program in LiteSVM.
 - **Configuration** (environment only, see `services/keeper/.env.example`): `MODE`, `RPC_URL`, `WS_URL` (derived from `RPC_URL` when unset), `KEEPER_KEYPAIR` (a keypair file path or its JSON byte array), `PRICELAND_PROGRAM_ID`; optional `HEALTH_PORT` (8080), `PRIORITY_FEE_MICROLAMPORTS` (1000), `LOG_LEVEL`, `PARAMS_FILE`.
 - **Health:** a read-only HTTP `GET /health` reporting `lastCheckpointAgeSecs`, `lastRoundTime`, `lastPrice`, `walletSol`, `mode` and `warnings`. It logs an alert when the last checkpoint is older than 30 s or the wallet holds less than 1 SOL.
 - **Cost:** about 28,800 transactions a day at 5,000 lamports each, roughly 0.15 SOL a day. Keep 5 devnet SOL in the keeper wallet.
@@ -78,9 +78,9 @@ Not yet built: an instruction that closes a claimed and swept slot and returns i
 4. **Pools:** the current period's rent pool, event pool, treasury and frontier unlocks.
 
 **How it works:**
-- **Data source:** `NEXT_PUBLIC_DATA_SOURCE` selects `mock` (the default: an in-memory game around the live price) or `chain` (the deployed program). As built (2026-11-29), chain mode is a stub: the live price, the wallet's demo USDC balance, the faucet and the simulate-and-sign plumbing work, and account reads and instruction building wait on wiring in `packages/client-solana`.
+- **Data source:** `NEXT_PUBLIC_DATA_SOURCE` selects `mock` (the default: an in-memory game around the live price) or `chain` (the deployed program). Chain mode reads Config, Period, Slot and Player through the generated decoders (owner, discriminator and size checked first), keeps them live with one `programNotifications` subscription, reads bid history and frontier unlocks from `emit_cpi` events, and builds every instruction with the generated builders (prepending `user_register` for a new player). It is tested against the real program in LiteSVM, not yet against a devnet deployment. Known limits: frontier-unlock history scans only recent Config transactions, and bid history the last 40 per slot.
 - **Loading:** reads the program accounts for the visible periods, then keeps them current with websocket subscriptions.
-- **Rules:** imports the engine for minimum bid, lock cost, raise percentage and projected rent. As built (2026-11-29), the app imports only the engine's types: its band maths, rule previews and the mock data source's reducer are interim local copies that follow `rulebook/CONTRACT.md`, marked to be replaced by the engine's exports.
+- **Rules:** imports the engine for minimum bid, lock cost, raise percentage and projected rent. Band maths and rule previews call the engine, and mock mode runs on the engine's `apply` reducer. The app builds with webpack (`--webpack`) because Turbopack can't resolve the `.js` import extensions in the engine and client TypeScript sources.
 - **Signing:** the player's wallet signs every transaction; the app simulates first and shows the result.
 - **Price chart:** drawn from the same Chainlink feed the program settles on.
 - **Faucet:** an API route (`/api/faucet`) that mints demo USDC (the server holds the mint authority). It is rate-limited per wallet and per IP, and protected by a Cloudflare Turnstile challenge.
