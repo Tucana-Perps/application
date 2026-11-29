@@ -1,0 +1,20 @@
+{
+  "source": "getAccountInfo(6PxBx93S8x3tno1TsFZwT5VqP8drrRCbCXygEXYNkFJe, {encoding: base64, commitment: confirmed}) on https://api.devnet.solana.com",
+  "fetchedAt": "2026-11-28T12:57:34.591Z",
+  "address": "6PxBx93S8x3tno1TsFZwT5VqP8drrRCbCXygEXYNkFJe",
+  "context": {
+    "apiVersion": "4.5.0-beta.0",
+    "slot": 527234848
+  },
+  "value": {
+    "data": [
+      "YLNFQoCBSXUCAWQUUYa2ANnUYYrbqZcNlEBTsnm1vMbAD/Shxwnxadi/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABFXU05ivQaV0Xjou8dqyy49hlZhOlxQlrxzg8JO7itgEJUQyAvIFVTRAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAAAAAD1IECAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAe92wfAAAAAL3PCmsAAAAAQAti9GIFAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "base64"
+    ],
+    "executable": false,
+    "lamports": 2616961,
+    "owner": "HEvSKofvBgfaexv23kMabbYqxasxU3mQ4ibBMEmJWHny",
+    "rentEpoch": 18446744073709552000,
+    "space": 248
+  }
+}

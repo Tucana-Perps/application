@@ -1,0 +1,26 @@
+{
+  "name": "@priceland/keeper",
+  "version": "0.1.0",
+  "private": true,
+  "description": "PriceLand keeper: permissionless public_checkpoint after each Chainlink round, and public_open_period ahead of time",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "main": "dist/main.js",
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "start": "tsc -p tsconfig.build.json && node --env-file-if-exists=.env dist/main.js",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@solana/kit": "7.1.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  }
+}
