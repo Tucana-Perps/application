@@ -57,34 +57,39 @@ The engine is not trusted at runtime: the program re-checks everything. It is st
 ### 3.1 Account validation
 | Check | Applied to |
 |---|---|
-| Typed `Account<…>` (owner + discriminator) | Every program account |
+| Owner + discriminator | Every program account. `Config` and token accounts are typed `Account<…>`. Accounts that may not exist yet (`Player`, `Period`, `Slot`, and `Config` at init) are unchecked accounts with a seeds constraint, read through one helper that checks owner and discriminator, so each instruction can return the rulebook error in `CONTRACT.md` order. |
 | Seeds and stored canonical bump | `Config`, `Period`, `Slot`, `Player`, escrow |
-| `has_one` / address constraints | `Config.admin`, `Config.usdc_mint`, `Config.oracle_feed`, `Config.escrow` |
+| `has_one` / address constraints | `Config.admin` (`has_one`), `Config.usdc_mint`, `Config.escrow`; `Config.oracle_feed` is checked by the oracle adapter on every read |
 | Slot belongs to its period and band | `Slot` seeds include `p` and `i`; instructions take `p` and `i` as arguments and re-derive them |
-| Signer | Bidder, locker, claimer (must equal `Slot.top_bidder`), refund owner, admin |
-| No duplicate mutable accounts | Anchor 1.x rejects them by default; there is a test for each instruction |
-| `remaining_accounts` | Used only by `public_checkpoint` for the next-period slot. Count, owner, discriminator and seeds are checked by hand. |
+| Signer | Bidder, locker, claimer (must equal `Slot.top_bidder`), refund owner, admin. `admin_initialize` must be signed by the upgrade authority recorded in the program's `ProgramData`. |
+| No duplicate mutable accounts | Anchor 1.x rejects them by default; there is a test for each instruction that takes two mutable token accounts, plus one passing the bidder's own `Player` as the previous bidder's |
+| `remaining_accounts` | Used only by `public_checkpoint`, for up to two `[Period, Slot]` pairs (the previous band in the current period and, across a boundary, the next). Count, address (re-derived from seeds), owner, discriminator, stored `p`, `i` and bump, and writability are checked by hand. |
 | Program IDs | The only CPI is to SPL Token, a pinned program ID. No arbitrary CPI. |
 
 ### 3.2 Account lifecycle
 - **No `init_if_needed`.** Accounts are created only by explicit instructions:
   - `Player` account `["player", user]` holds the refund balance. It is created once by `user_register`, and the web app adds that instruction automatically to a new player's first transaction. Every bidder has one before bidding, so outbidding never has to create an account for someone else.
   - `public_open_period` creates `Period[p]`. Anyone can call it, and the keeper opens periods `OPEN_AHEAD` in advance.
-  - `Slot` is created with `init` by the first bid on that slot.
+  - `Slot` is created by the first bid on that slot.
+
+  Each is created by hand, with the same steps as Anchor's `init`.
 
   This replaced the original `init_if_needed` plan and the `Refund` account (decision 1). The [technical architecture](2026-11-28-priceland-technical-architecture.md) has been updated to match.
-- **Pre-funded addresses:** Anchor's `init` copes with an address someone has already sent lamports to. Each `init` has a test where the address is pre-funded.
-- **Closing:** slots close with Anchor's `close =` constraint, sending rent back to `rent_payer`, which prevents revival.
+- **Pre-funded addresses:** the creation helper copes with an address someone has already sent lamports to (top up, allocate, assign), as Anchor's `init` does. `Config`, `Player`, `Period` and `Slot` each have a test where the address is pre-funded.
+- **Closing (not yet built):** slots are to close with Anchor's `close =` constraint, sending rent back to `rent_payer` (already stored in `Slot`), which prevents revival. There is no close-slot instruction yet, so slot rent is not returned.
 
 ### 3.3 Oracle
-- The feed address is fixed in `Config` at init. No instruction can change it.
-- Every read re-checks:
+- The feed address is a compile-time constant, copied into `Config` at init. No instruction can change it.
+- Every read re-checks, in this order:
   - the address and the owner program (`HEvSK…HWny`);
+  - the layout: `Transmissions` discriminator, a single live transmission, at least one round;
   - `decimals = 8`;
   - answer > 0;
+  - not paused (the adapter checks above come first, so a bad answer is reported before `Paused`);
   - staleness ≤ `MAX_STALENESS`;
   - round time > `last_obs.time`;
   - the price falls inside the band range.
+- The account is decoded by hand, mirroring `chainlink_solana`'s `read_feed_v2`, because that crate needs Solana 2.x crates that Anchor 1.x does not allow. The decoder is tested against a snapshot of the real devnet feed.
 
   The owner is checked on every read and never saved as trusted, which stops transient owner spoofing.
 - **Checkpoint timing:** time is credited to the band at the previous checkpoint (spec 5.2), so whoever calls a checkpoint can't choose which band gets credit. They can only delay it. A delay is limited to 60 s per gap, and anyone else can checkpoint first.
@@ -106,18 +111,18 @@ The engine is not trusted at runtime: the program re-checks everything. It is st
 ### 3.6 Admin powers (complete list)
 | Power | Limit |
 |---|---|
-| `admin_initialize` | Once. Params, mint, oracle feed and `ath_band` can never be changed afterwards. |
+| `admin_initialize(ath_band_seed)` | Once. Must be signed by the program's upgrade authority, so nobody can front-run initialization and become admin. Takes only the published ATH band seed (`InvalidBand` if it is `≥ bandCount`) and the demo USDC mint account; params, oracle feed and rulebook version are compile-time constants. Params, mint, oracle feed and `ath_band` seed can never be changed afterwards (`ath_band` only rises through checkpoints). |
 | `admin_withdraw_treasury` | Only up to the `treasury` ledger figure. Never bids, refunds, rent or the event pool. |
 | `admin_set_paused` (decision 3) | Pauses only bids, locks and checkpoints. `owner_claim_rent` and `user_withdraw_refund` always work, so funds can always leave. |
 | Program upgrade | Devnet: one key held offline by the project owner. Mainnet: Squads multisig (2 of 3) and verifiable builds. |
 
-The 10% take, 5% lock fee and raise bounds are compile-time constants checked against `rulebook/params`, so the admin can't raise them.
+All params, including the 10% take, 5% lock fee and raise bounds, are compile-time constants (`programs/priceland/src/constants.rs`), checked against `rulebook/params/solana-devnet.json` by a test, so the admin can't raise them.
 
 ### 3.7 Events and logs
 Events use `emit_cpi!`, so log truncation can't hide them. Nothing (UI, keeper, tests) parses raw program logs for decisions.
 
 ### 3.8 Security testing
-- **Negative vectors and LiteSVM tests, one per attack:**
+- **Negative vectors and LiteSVM tests, one per attack** (in `tests/solana-vectors/tests/instructions.rs` and the core vectors, all passing as of 2026-11-29):
   - a fake oracle account, and one owned by another program;
   - a stale or old round;
   - the wrong mint;
@@ -129,7 +134,7 @@ Events use `emit_cpi!`, so log truncation can't hide them. Nothing (UI, keeper, 
   - duplicate accounts;
   - a pre-funded PDA;
   - admin trying to withdraw more than the treasury.
-- **Fuzzing:** Trident on `user_bid`, `user_lock` and `public_checkpoint`, with invariants as fuzz assertions. Before mainnet; on devnet if time allows.
+- **Fuzzing:** Trident on `user_bid`, `user_lock` and `public_checkpoint`, with invariants as fuzz assertions. Before mainnet; on devnet if time allows. Not yet built (2026-11-29).
 - **Review gates:**
   - **Before devnet deploy:** every item in section 3 is ticked, every negative test passes, and an internal `/code-review` is run.
   - **Before mainnet:** an external audit, a bug bounty, Squads for upgrades, and a verified build.

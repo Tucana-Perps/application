@@ -12,10 +12,10 @@
 | Tool | Version | Status on this machine (Ubuntu 24.04, GLIBC 2.39) |
 |---|---|---|
 | Node.js | 22 LTS | 22.20.0 ✓ |
-| pnpm | 10.x, for blocked install scripts and `minimumReleaseAge` (security doc 5.4) | 9.15.9 installed. Upgrade. |
+| pnpm | 10.x, for blocked install scripts and `minimumReleaseAge` (security doc 5.4) | 10.34.9, pinned in the root `package.json` (`packageManager`) |
 | Rust (rustc / cargo) | stable ≥ 1.89 | 1.99.1 ✓ |
-| Solana CLI (Agave) | 3.1.x, the pairing Anchor 1.1 is CI-tested with | Install |
-| Anchor | 1.1.x, through `avm` | Install |
+| Solana CLI (Agave) | 3.1.x, the pairing Anchor 1.1 is CI-tested with | 3.1.10, pinned in `Anchor.toml` and CI (checksum-verified) |
+| Anchor | 1.1.x, through `avm` | 1.1.2, pinned in `Anchor.toml`, the program's `Cargo.toml` and CI |
 | Surfpool | latest | Install |
 | Foundry | latest (HyperEVM, after the hackathon) | Later |
 
@@ -26,12 +26,12 @@ GLIBC 2.39 meets Anchor 1.1's requirement, so the prebuilt binaries work here.
 | Component | Libraries |
 |---|---|
 | **Engine** | None at runtime. Vitest and `fast-check` for tests. |
-| **Solana program** | Anchor 1.1.x, `chainlink_solana` (latest compatible with Anchor 1.1), `anchor-spl` |
+| **Solana program** | `anchor-lang` 1.1.2 (with `event-cpi`) and `anchor-spl` 1.1.2. No `chainlink_solana`: version 2.0.8, the latest, needs the Solana 2.x crates, which Anchor 1.x does not allow, so the program decodes the feed account by hand, mirroring the crate's `read_feed_v2` (technical architecture 1.3). |
 | **Program tests** | `litesvm` (Rust) |
-| **Client codegen** | Codama: `@codama/nodes-from-anchor`, `@codama/renderers-js` |
-| **Keeper** | `@solana/kit` v7 + plugins, the generated client, the engine |
-| **Web app** | Next.js (App Router), React 19, TypeScript, Tailwind CSS v4, shadcn/ui, `@solana/kit` v7, `@solana/kit-plugin-wallet` (Wallet Standard: Phantom, Solflare, Backpack), `@solana/react` v7, TanStack Query, `lightweight-charts`, `@tanstack/react-virtual` if needed |
-| **Faucet protection** | Upstash Redis client (rate limit), Cloudflare Turnstile (bot check) |
+| **Client codegen** | Codama: `@codama/nodes-from-anchor`, `@codama/renderers-js`, rendering `packages/client-solana` from the committed `idl.json` plus `idl-accounts.json` (the hand-created accounts Anchor leaves out of its IDL; technical architecture section 5). The client depends on `@solana/kit` 8.6.0. |
+| **Keeper** | `@solana/kit` + plugins, the generated client, the engine. As built (2026-11-29): `@solana/kit` 7.1.1 is its only runtime dependency; the generated client and the engine are not wired in yet. |
+| **Web app** | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, shadcn/ui on `radix-ui`, `@solana/kit` 8.6.0, `@solana/kit-plugin-wallet` 0.23 with `@solana/kit-plugin-rpc` and `@solana/kit-plugin-signer` (Wallet Standard: Phantom, Solflare, Backpack), `@solana/react` 8.6.0, `@solana-program/token`, TanStack Query, `lightweight-charts`, `@tanstack/react-virtual` if needed |
+| **Faucet protection** | `@upstash/ratelimit` and `@upstash/redis` (rate limit), Cloudflare Turnstile through `@marsidev/react-turnstile` (bot check) |
 | **Security tooling** | `gitleaks` (pre-commit), `cargo audit`, `pnpm audit`, Renovate; Trident (fuzzing, before mainnet) |
 | **E2E tests** | Playwright |
 | **HyperEVM, later** | Solidity 0.8.x, Foundry, viem, wagmi |
@@ -44,7 +44,7 @@ To save time, every common piece comes from an existing library. Only what is un
 |---|---|---|
 | **Candlestick price chart** | TradingView `lightweight-charts` (Apache-2.0; keep its attribution logo on, as the licence requires) | Data feed: history from Hyperliquid's free `candleSnapshot` (1-minute candles); live ticks from the Chainlink devnet feed folded into the current candle. The chart is labelled "display only"; settlement uses Chainlink alone. Plus band lines drawn on the chart. |
 | **Wallet connection** | `@solana/kit-plugin-wallet` + its React hooks (`useWallets`, `useConnect`, `useConnectedWallet`). Wallet Standard finds Phantom, Solflare and Backpack automatically. | One "Connect wallet" dialog: a shadcn `Dialog` listing the detected wallets. About one component. |
-| **Program client** | Codama generates typed instructions, account decoders and PDA helpers from the Anchor IDL | Nothing: no hand-written serialisation |
+| **Program client** | Codama generates typed instructions, account decoders and PDA helpers from the Anchor IDL, plus `idl-accounts.json` for the hand-created accounts | Nothing: no hand-written serialisation |
 | **Sending transactions** | `@solana/kit` plugin client: simulation, blockhash, confirmation | Error messages mapped from `rulebook/errors.json` |
 | **Live account data** | `@solana/react` hooks + TanStack Query adapter; websocket subscriptions | Which accounts each screen watches |
 | **UI components** | shadcn/ui: Dialog, Drawer (slot panel), Table, Tabs, Tooltip, Button, Input; `sonner` toasts | Layout and styling |
@@ -53,7 +53,7 @@ To save time, every common piece comes from an existing library. Only what is un
 | **Number formatting** | `Intl.NumberFormat` | Shared format helpers for USDC, BTC price and percentages |
 | **Faucet protection** | `@upstash/ratelimit`, Turnstile React widget | The faucet API route |
 | **Explorer links** | Solana Explorer / Solscan URLs with `?cluster=devnet` | Link helper |
-| **Chainlink read on-chain** | `chainlink_solana` crate; Chainlink's `solana-starter-kit` as the example | The checkpoint adapter |
+| **Chainlink read on-chain** | The account layout of `chainlink_solana`'s `read_feed_v2` (the crate itself is incompatible with Anchor 1.x); Chainlink's `solana-starter-kit` as the example | The checkpoint adapter, including a by-hand decoder tested against a real devnet snapshot |
 | **Token handling on-chain** | `anchor-spl` (`transfer_checked`, token accounts) | Nothing extra |
 | **Program tests** | LiteSVM, Surfpool | The vector-replay harness |
 | **Keeper hosting** | Fly.io machine with a `Dockerfile` | The keeper loop (about 150 lines) |
@@ -75,7 +75,7 @@ To save time, every common piece comes from an existing library. Only what is un
 ## 4. Why these choices
 
 - **Anchor over Pinocchio:** faster to build in six days, and it generates an IDL that Codama turns into a typed client. Pinocchio's savings in compute and binary size don't matter for this game.
-- **`@solana/kit` v7 and Wallet Standard:** the current Solana SDK. It replaces the older web3.js v1 and wallet-adapter libraries.
+- **`@solana/kit` 8 (8.6.0) and Wallet Standard:** the current Solana SDK. It replaces the older web3.js v1 and wallet-adapter libraries. Version 8 rather than 7, because the maintained wallet plugin (`@solana/kit-plugin-wallet`) and Codama's JS renderer both need kit 8.
 - **LiteSVM for vector replay:** it runs in-process and fast, and the test can set the clock and the oracle account directly.
 - **Surfpool for integration:** it forks devnet, so the real Chainlink account is present.
 - **No database:** everything is read from the chain (see the [system architecture](2026-11-28-priceland-system-architecture.md)).

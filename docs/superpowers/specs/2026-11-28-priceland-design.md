@@ -17,8 +17,8 @@ You bet on where Bitcoin's price will spend its time by owning that price as lan
 
 1. **One rulebook, many chains.** The rules live in three places that must agree:
    - this spec;
-   - a TypeScript reference engine (`engine/`);
-   - shared test vectors (`vectors/*.json`).
+   - a TypeScript reference engine (`engine/`; built as `packages/engine`);
+   - shared test vectors (`vectors/*.json`; built as `rulebook/vectors`).
 
    Every chain's program must pass every vector. When they disagree, the spec is the authority and the engine is fixed to match it.
 2. **Each chain takes its price from one fixed, independent oracle feed** (section 3.2). The feed is set at deploy and never changed by an instruction. There is no admin price, no demo override and no test-only instruction in shipped program code. Tests feed prices by writing correctly formatted oracle accounts inside the local test VM (LiteSVM), or by mocking the precompile address (Foundry). The program itself has no code path that skips the oracle.
@@ -127,8 +127,8 @@ Every auction for period `p` has ended by `T(p)`. So the period's rent pool is f
 - If `time` isn't strictly greater than the last checkpoint's time, the call is rejected and nothing changes. This happens when the oracle hasn't updated since the last checkpoint.
 - **Credit to the previous band:** the interval `[t_prev, t_now)` is credited to `band(price_prev)`, the band held at the previous checkpoint. A caller therefore cannot time a checkpoint to land on their own band.
 - The interval is split at period boundaries, and each piece is credited to its own period.
-- **Pause (added 2026-11-28):** the admin can pause bids, locks and checkpoints, but never claims or refund withdrawals. While paused, no time is credited. When checkpoints resume, the paused time falls under the gap cap below, so it goes to the event pool, not to an owner.
-- **Gap cap [decision]:** at most `MAX_GAP` seconds of any interval are credited to a band. The rest goes to `gapSecs(p)`, which pays the event pool. If checkpoints stop, no single owner collects the whole outage.
+- **Pause (added 2026-11-28):** the admin can pause bids, locks and checkpoints, but never claims or refund withdrawals. While paused, no time is credited. When checkpoints resume, the paused time falls under the gap cap below, so it goes to the event pool, not to an owner. (The built code credits up to `MAX_GAP` of it to the previous band's owner; see section 10, "Open rule questions".)
+- **Gap cap [decision]:** at most `MAX_GAP` seconds of any interval are credited to a band. The rest is gap time, `gapSecs(p)`, which pays the event pool. If checkpoints stop, no single owner collects the whole outage. *Implementation note (2026-11-29):* gap time is not stored anywhere; it is simply not credited, so it lands in the event share through the computation in 5.3.
 - Where each credited second goes:
   - if slot `(p, band)` has an owner, to `secs(p, band)`;
   - otherwise to `unownedSecs(p)`, which pays the event pool.
@@ -190,21 +190,23 @@ vectors/   JSON scenarios: config, ordered actions (bid, lock, checkpoint,
 ### 8.2 Solana (hackathon)
 - **Program:** Anchor, `priceland`.
   - `Config`: params, USDC mint, Chainlink feed address, `athBand`, last checkpoint `(time, price, band)`.
-  - `Period[p]`: `sumTop`, `unownedSecs`, `gapSecs`, swept flag.
+  - `Period[p]`: `sumTop`, `ownedSecs`, `unownedSecs`, the bid-slot and claim counts, the claimed total, the settled flag with the `pool` and owners' entitlement fixed at settlement, and the swept flag. There is no `gapSecs` field (5.2).
   - `Slot[p, i]` PDA: top bidder, top bid, the first three distinct bidders, locked flag, `secs`, claimed flag. Created at the first bid.
   - `Player[user]`: the player's refund balance, created once at registration (see the technical architecture doc).
-  - Token accounts owned by the program: escrow, treasury, event pool.
+  - One escrow token account owned by the program. Treasury and event pool are ledger figures in `Config` (technical architecture, decision 1).
 - **Instructions:**
   - `initialize`;
   - `bid`;
   - `lock`;
-  - `checkpoint`: takes the Chainlink BTC/USD feed account and the slot PDA for the previous band. If that PDA is empty, the time counts as unowned.
+  - `checkpoint`: takes the Chainlink BTC/USD feed account and, for each period the credited interval touches, that period's account and the slot PDA for the previous band. If that slot PDA is empty, the time counts as unowned.
   - `claim_rent`;
   - `withdraw_refund`;
   - `sweep`;
   - `withdraw_treasury` (admin, treasury only).
+
+  As built, the instructions are named `admin_initialize`, `user_register`, `public_open_period`, `user_bid`, `user_lock`, `public_checkpoint`, `owner_claim_rent`, `user_withdraw_refund`, `public_sweep_period`, `admin_withdraw_treasury` and `admin_set_paused` (technical architecture 1.2).
 - **Chainlink:**
-  - The program reads the feed account directly, using the `chainlink_solana` crate or the account layout. Nothing is posted and no oracle fee is paid: Chainlink's own nodes push each round.
+  - The program reads the feed account directly, using the account layout. It decodes it by hand, mirroring the `chainlink_solana` crate's `read_feed_v2`, because the crate needs Solana 2.x crates that Anchor 1.x does not allow. Nothing is posted and no oracle fee is paid: Chainlink's own nodes push each round.
   - The program checks the feed address, owner program, decimals, answer and staleness, and that the round time keeps increasing (section 3.2).
 - **Keeper:** a TypeScript service that watches the feed account and calls `checkpoint` after each new round, about every 3 s on devnet. It pays only the transaction fee. Anyone can run one.
 - **Frontend:**
@@ -288,6 +290,15 @@ With 1-hour periods and 0.1% bands, BTC usually crosses several bands within a p
    - Before HyperEVM launch, build the cross-check for a frozen oracle (section 8.3).
 8. **Decided (2026-11-28): hackathon rules.** Work before Dec 1 is allowed. The submission is a working product: the deployed devnet program and the live frontend, which judges can use.
 9. **Lost brief.** Restore the Solana brief and its comparison table, then check this spec against them.
+
+### Open rule questions
+
+Found while building (2026-11-29). None is resolved here; each lists the behaviour the engine, the vectors and the program currently share, which follows `rulebook/CONTRACT.md`.
+
+- **(a) Paused time.** Section 5.2 says paused time goes to the event pool, not to an owner. Built behaviour: checkpoints are rejected while paused, so the first checkpoint after unpausing credits up to `MAX_GAP` (60 s) of the paused interval to the previous band's owner; only the rest goes to the event pool (vector 040).
+- **(b) `OracleBadAnswer` before `Paused`.** Built behaviour: the oracle adapter's checks (wrong account, owner, decimals, answer ≤ 0) run before the `Paused` check, so a checkpoint with a bad answer fails with `OracleBadAnswer` even while paused (vector 026).
+- **(c) Unclaimed rent after `SWEEP_DELAY`.** Section 5.3 allows a sweep after `SWEEP_DELAY`, but not whether rent nobody claimed is then forfeited to the event pool. Built behaviour: that path is not built; a sweep needs every owned slot to have claimed (`SweepNotAllowed` otherwise).
+- **(d) `ClaimRent` by an unregistered caller.** Built behaviour: there is no registration check on claims, so an unregistered caller gets `NotWinner` (vector 031).
 
 ## 11. Hackathon plan (Dec 1–6)
 
