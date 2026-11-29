@@ -1,6 +1,5 @@
-// Cross-check of the reducer MockData runs on (@priceland/engine `apply`) against the expected
-// numbers the app's interim reducer was written to. These were the web app's own rule tests before
-// the engine existed; they keep the mock's behaviour pinned to what the UI shows.
+// Cross-check of the reference reducer (@priceland/engine `apply`) against the expected numbers the
+// app's UI rule helpers (../rules) were written to, so previews and the rulebook cannot drift.
 import { apply, checkInvariants, createState, liabilities, RuleError, slotKey, type Action, type State } from "@priceland/engine";
 import { describe, expect, it } from "vitest";
 import { lower } from "../bands";
@@ -44,7 +43,7 @@ function setup(): State {
   ]);
 }
 
-describe("engine apply, as MockData runs it (contract check order)", () => {
+describe("engine apply (contract check order)", () => {
   it("does not mutate the input state", () => {
     const s = setup();
     apply(s, { type: "Bid", user: "alice", p, i: BAND, amount: 2_000_000n }, T - 3000n);

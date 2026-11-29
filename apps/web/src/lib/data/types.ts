@@ -1,14 +1,21 @@
-// The one interface every screen reads through. Two implementations:
-//   MockData  (mock-data.ts)  in-memory, realistic bot bids around the live Chainlink price
-//   ChainData (chain-data.ts) program accounts via the Codama client (@priceland/client-solana)
-// Selected by NEXT_PUBLIC_DATA_SOURCE=mock|chain (default mock), see ./index.ts.
+// The one interface every screen reads through. Implemented by ChainData (chain-data.ts): the
+// deployed program's accounts via the Codama client (@priceland/client-solana). There is no mock
+// source: when the program is not initialized the screens show honest empty states.
 //
 // Shapes are the engine's contract types (packages/engine/src/types.ts), so the program accounts,
 // the engine state and the UI all use the same field names. UserId is a base58 address.
 
 import type { Config, ErrorName, Observation, Period, Player, Slot, UserId } from "@priceland/engine";
 
-export type DataSourceKind = "mock" | "chain";
+/** What the cluster says about the deployment, for honest empty states. */
+export interface ChainStatus {
+  rpc: "ok" | "unreachable";
+  /** Whether the program's Config account exists on this cluster. */
+  initialized: boolean;
+  /** Config.usdc_mint when initialized, else the NEXT_PUBLIC_USDC_MINT fallback (Circle devnet USDC). */
+  usdcMint: string;
+  paused: boolean;
+}
 
 /** Inclusive range of period indices. */
 export interface PeriodRange {
@@ -69,18 +76,11 @@ export interface TxPreview {
   cluster: string;
   programId: string | null;
   simulation: SimulationResult;
-  mode: DataSourceKind;
   /** Opaque, implementation-specific (e.g. the planned transaction message). */
   handle?: unknown;
 }
 
 export interface TxResult {
-  signature: string | null;
-  mode: DataSourceKind;
-}
-
-export interface FaucetResult {
-  amount: bigint;
   signature: string | null;
 }
 
@@ -97,11 +97,10 @@ export type DataEvent =
   | { scope: "outbid"; user: UserId; p: bigint; i: bigint; amount: bigint };
 
 export interface PriceLandData {
-  readonly kind: DataSourceKind;
-
-  /** Resolves once the source has its first data (mock: seeded; chain: config loaded). */
+  /** Resolves once the source has its first data (config loaded). */
   ready(): Promise<void>;
 
+  getStatus(): Promise<ChainStatus>;
   getConfig(): Promise<Config>;
   /** Open periods in the range (missing entries are not open). */
   getPeriods(range: PeriodRange): Promise<Period[]>;
@@ -112,25 +111,19 @@ export interface PriceLandData {
   getPlayer(user: UserId): Promise<Player | null>;
   /** Slots where `user` is the top bidder (won, winning or locked), newest period first. */
   getOwnedSlots(user: UserId): Promise<Slot[]>;
-  /** Demo USDC in the user's wallet (micro-USDC). */
+  /** USDC in the user's wallet (micro-USDC). */
   getWalletBalance(user: UserId): Promise<bigint>;
   getFrontierUnlocks(): Promise<UnlockRecord[]>;
 
   subscribe(listener: (event: DataEvent) => void): () => void;
 
-  /** Live oracle observations from the browser's Chainlink reader. Mock applies them as checkpoints. */
+  /** Live oracle observations from the browser's Chainlink reader. Shown only until Config is readable. */
   ingestObservation(obs: Observation): void;
 
   /** Build and simulate, without signing. Never throws for rule failures: see `simulation`. */
   preview(user: UserId, action: UserAction): Promise<TxPreview>;
-  /** Sign and send (chain) or apply locally (mock) a previewed action. */
+  /** Sign and send a previewed action. */
   execute(preview: TxPreview): Promise<TxResult>;
-
-  /** Mock: credits the wallet locally. Chain: calls /api/faucet with a Turnstile token. */
-  requestFaucet(user: UserId, turnstileToken: string | null): Promise<FaucetResult>;
-
-  /** Mock only: hands the pre-seeded demo player's state to the first connected address. */
-  adoptViewer?(user: UserId): void;
 
   dispose(): void;
 }

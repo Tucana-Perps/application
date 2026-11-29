@@ -1,6 +1,6 @@
 // Deployment parameters, read straight from the rulebook so the UI can never drift from it.
-// In chain mode the program's Config account is the authority; these are used until it is loaded
-// and by the mock data source.
+// The program's Config account is the authority; these are used until it is loaded
+// (for example while the program is not initialized).
 
 import type { Params } from "@priceland/engine";
 import raw from "@rulebook/params/solana-devnet.json";

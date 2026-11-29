@@ -1,11 +1,11 @@
 "use client";
 
 import { useConnect, useIsWalletReady, useWallets } from "@solana/kit-plugin-wallet/react";
-import { FlaskConical, Loader2, Wallet } from "lucide-react";
+import { Loader2, Wallet } from "lucide-react";
 import { useEffect } from "react";
 import { toast } from "sonner";
 import { useApp } from "@/lib/hooks";
-import { Button } from "./ui/button";
+import { FaucetLinks } from "./faucet-links";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "./ui/dialog";
 
 const SUGGESTED = [
@@ -16,7 +16,7 @@ const SUGGESTED = [
 
 /** The one "Connect wallet" dialog: every Wallet Standard wallet the browser exposes. */
 export function WalletDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const { client, data, selectDemoAccount, account } = useApp();
+  const { client, account } = useApp();
   const wallets = useWallets(client);
   const ready = useIsWalletReady(client);
   const { dispatch: connect, isRunning, error } = useConnect(client);
@@ -36,7 +36,7 @@ export function WalletDialog({ open, onOpenChange }: { open: boolean; onOpenChan
           <DialogTitle>Connect a wallet</DialogTitle>
           <DialogDescription>
             PriceLand runs on Solana <span className="text-live font-medium">devnet</span>. Switch your wallet to devnet;
-            demo USDC has no value.
+            devnet USDC has no value. Fund it from the Circle faucet (Solana Devnet) and the Solana faucet.
           </DialogDescription>
         </DialogHeader>
 
@@ -85,16 +85,7 @@ export function WalletDialog({ open, onOpenChange }: { open: boolean; onOpenChan
           ))}
         </div>
 
-        {data.kind === "mock" && (
-          <div className="border-t border-border pt-3">
-            <Button variant="outline" className="w-full" onClick={selectDemoAccount}>
-              <FlaskConical /> Use a demo account (mock mode)
-            </Button>
-            <p className="text-faint mt-2 text-xs">
-              Plays the mock game without a wallet. No keys exist for it and nothing is ever sent.
-            </p>
-          </div>
-        )}
+        <FaucetLinks className="border-t border-border pt-3" />
       </DialogContent>
     </Dialog>
   );

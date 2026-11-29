@@ -12,18 +12,23 @@ import {
   getUserRegisterInstructionAsync,
   getUserWithdrawRefundInstructionAsync,
 } from "@priceland/client-solana";
-import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
+import {
+  findAssociatedTokenPda,
+  getCreateAssociatedTokenIdempotentInstructionAsync,
+  TOKEN_PROGRAM_ADDRESS,
+} from "@solana-program/token";
 import type { Address, Instruction, TransactionSigner } from "@solana/kit";
 import { findEventAuthorityPda } from "./chain-codec";
 import type { UserAction } from "./types";
 
 export const INSTRUCTION_NAMES = {
+  CreateTokenAccount: "create_associated_token_account_idempotent",
   Register: "user_register",
   Bid: "user_bid",
   Lock: "user_lock",
   ClaimRent: "owner_claim_rent",
   WithdrawRefund: "user_withdraw_refund",
-} as const satisfies Record<UserAction["type"] | "Register", string>;
+} as const satisfies Record<UserAction["type"] | "Register" | "CreateTokenAccount", string>;
 
 export interface BuildContext {
   programAddress: Address;
@@ -36,6 +41,12 @@ export interface BuildContext {
   registered: boolean;
   /** For Bid and Lock: the slot's current top bidder, or null when the slot has no account yet. */
   topBidder: Address | null;
+  /**
+   * Whether the player's USDC associated token account exists. When it does not, an idempotent
+   * create (payer = the player) is prepended, so a first bid, claim or refund never fails on it.
+   * Defaults to true.
+   */
+  tokenAccountExists?: boolean;
 }
 
 export interface BuiltAction {
@@ -83,6 +94,18 @@ export async function buildActionInstructions(ctx: BuildContext, action: UserAct
 
   const names: string[] = [];
   const instructions: Instruction[] = [];
+  if (ctx.tokenAccountExists === false) {
+    names.push(INSTRUCTION_NAMES.CreateTokenAccount);
+    instructions.push(
+      await getCreateAssociatedTokenIdempotentInstructionAsync({
+        payer: signer,
+        ata: token,
+        owner: signer.address,
+        mint: ctx.usdcMint,
+        tokenProgram: TOKEN_PROGRAM_ADDRESS,
+      }),
+    );
+  }
   // Bids and locks need the player's Player PDA (it receives refunds), so a new player registers in
   // the same transaction. Claims and refunds are only possible for a registered player anyway.
   if (!ctx.registered && needsRegistration(action)) {

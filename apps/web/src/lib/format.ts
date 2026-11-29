@@ -156,3 +156,8 @@ export function formatShare(part: bigint, whole: bigint, decimals = 1): string {
   if (whole === 0n) return "0%";
   return formatFixed((part * 10n ** BigInt(2 + decimals)) / whole, decimals, decimals) + "%";
 }
+
+/** How another player is shown: their shortened address. */
+export function who(user: string): string {
+  return shortAddress(user);
+}

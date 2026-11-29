@@ -10,9 +10,9 @@ import type { AppClient } from "./solana-client";
 // ---------- app context ----------
 
 export interface AccountState {
-  /** The acting address: the connected wallet, or the mock-only demo account. */
+  /** The acting address: the connected wallet. */
   address: UserId | null;
-  source: "wallet" | "demo" | null;
+  source: "wallet" | null;
   walletName: string | null;
 }
 
@@ -22,12 +22,10 @@ export interface AppContextValue {
   feed: PriceFeed;
   account: AccountState;
   openWalletDialog: () => void;
-  selectDemoAccount: () => void;
   disconnect: () => void;
   openSlot: (p: bigint, i: bigint) => void;
   /** Build, simulate and show the review dialog; the player confirms from there. */
   review: (action: UserAction) => void;
-  requestFaucet: () => void;
 }
 
 export const AppContext = createContext<AppContextValue | null>(null);
@@ -100,6 +98,7 @@ export function usePrice(): PriceSnapshot {
 
 export const qk = {
   config: () => ["pl", "config"] as const,
+  status: () => ["pl", "config", "status"] as const,
   periods: (r: PeriodRange) => ["pl", "periods", `${r.from}`, `${r.to}`] as const,
   slots: (r: PeriodRange, b?: BandRange) => ["pl", "slots", `${r.from}`, `${r.to}`, `${b?.from ?? ""}`, `${b?.to ?? ""}`] as const,
   slot: (p: bigint, i: bigint) => ["pl", "slot", `${p}`, `${i}`] as const,
@@ -113,6 +112,12 @@ export const qk = {
 export function useConfig() {
   const { data } = useApp();
   return useQuery({ queryKey: qk.config(), queryFn: () => data.getConfig() });
+}
+
+/** Whether the program is initialized on this cluster, and the USDC mint it pins. */
+export function useChainStatus() {
+  const { data } = useApp();
+  return useQuery({ queryKey: qk.status(), queryFn: () => data.getStatus() });
 }
 
 export function usePeriods(range: PeriodRange | null) {

@@ -215,7 +215,7 @@ vectors/   JSON scenarios: config, ordered actions (bid, lock, checkpoint,
   - Bid and lock actions.
   - Live "rent ticking" for the viewer's own slots, the event pool balance and frontier unlocks.
   - Wallet: Solana wallet standard.
-- **Network:** devnet with a demo USDC mint and the live Chainlink BTC/USD devnet feed. Demo parameters are in 8.4.
+- **Network:** devnet with Circle's devnet USDC and the live Chainlink BTC/USD devnet feed. Demo parameters are in 8.4.
 - **Solana mainnet, later:** the mainnet Chainlink feed updates only every 1–3 min. With `MAX_GAP` at 60 s, any gap over a minute sends its excess to the event pool, so up to two-thirds of the rent could miss its owners. Solana mainnet therefore needs an oracle that updates at least every 60 s. Before mainnet:
   - re-measure the Chainlink mainnet cadence;
   - if it is still slower than 60 s, move the Solana adapter to Switchboard On-Demand, with the keeper requesting a fresh signed price every few seconds.

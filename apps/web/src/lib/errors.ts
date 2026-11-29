@@ -21,7 +21,7 @@ for (const e of table.errors) {
 const PLAYER_HINTS: Partial<Record<ErrorName, string>> = {
   BidTooLow: "Someone raised the top bid. Refresh the minimum and try again.",
   BelowMinBid: "The first bid on a slot must be at least the minimum bid.",
-  InsufficientFunds: "Your demo USDC balance is too low. Use the faucet to top up.",
+  InsufficientFunds: "Your USDC balance is too low. Get devnet USDC from faucet.circle.com (select Solana Devnet).",
   AuctionClosed: "This slot's auction ended at the start of its period.",
   SlotLocked: "This auction was locked and has ended.",
   NotInLockWindow: "Locks are only allowed in the last 10 minutes before the slot starts.",

@@ -76,7 +76,7 @@ import type {
   BandRange,
   BidRecord,
   DataEvent,
-  FaucetResult,
+  ChainStatus,
   PeriodRange,
   PriceLandData,
   TxPreview,
@@ -89,6 +89,7 @@ const COMMITMENT = "confirmed" as const;
 const GMA_CHUNK = 100;
 const RPC_CONCURRENCY = 4;
 const HISTORY_LIMIT = 40;
+const CONFIG_REUSE_MS = 3_000;
 const UNLOCK_SCAN_LIMIT = 60;
 const SUBSCRIBE_WAIT_MS = 3000;
 
@@ -143,7 +144,6 @@ interface TxEvents {
 const sortOwned = (a: Slot, b: Slot) => (a.p === b.p ? (a.i < b.i ? -1 : a.i > b.i ? 1 : 0) : a.p > b.p ? -1 : 1);
 
 export class ChainData implements PriceLandData {
-  readonly kind = "chain" as const;
   readonly programAddress: Address;
   private readonly listeners = new Set<(e: DataEvent) => void>();
   /** Browser Chainlink observation: shown only while the Config account is not readable. */
@@ -386,10 +386,44 @@ export class ChainData implements PriceLandData {
     const pda = this.configPda!;
     let entry = fresh ? undefined : this.cached(pda);
     if (!entry) {
-      await this.fetchAccounts([pda]);
+      if (fresh) await this.fetchAccounts([pda]);
+      else await this.sharedConfigFetch();
       entry = this.store.get(pda);
     }
     return entry?.value?.kind === "config" ? toEngineConfig(entry.value.data) : null;
+  }
+
+  /**
+   * Non-fresh Config reads while the subscription is down: one in-flight request shared by every
+   * screen, reused for CONFIG_REUSE_MS, so a page load does not fan out into many identical reads.
+   */
+  private configFetch: { at: number; promise: Promise<unknown> } | null = null;
+  private sharedConfigFetch(): Promise<unknown> {
+    const now = Date.now();
+    if (!this.configFetch || now - this.configFetch.at > CONFIG_REUSE_MS) {
+      const promise = this.fetchAccounts([this.configPda!]).catch((e: unknown) => {
+        this.configFetch = null; // do not cache failures
+        throw e;
+      });
+      this.configFetch = { at: now, promise };
+    }
+    return this.configFetch.promise;
+  }
+
+  /** Whether Config exists. Slot, bid and unlock scans are skipped until it does. */
+  private async initialized(): Promise<boolean> {
+    return (await this.configView().catch(() => null)) !== null;
+  }
+
+  async getStatus(): Promise<ChainStatus> {
+    try {
+      const view = await this.configView();
+      return view
+        ? { rpc: "ok", initialized: true, usdcMint: view.usdcMint, paused: view.config.paused }
+        : { rpc: "ok", initialized: false, usdcMint: publicEnv.usdcMint, paused: false };
+    } catch {
+      return { rpc: "unreachable", initialized: false, usdcMint: publicEnv.usdcMint, paused: false };
+    }
   }
 
   async getConfig(): Promise<Config> {
@@ -422,6 +456,7 @@ export class ChainData implements PriceLandData {
 
   async getPeriods(range: PeriodRange): Promise<Period[]> {
     await this.ready();
+    if (!(await this.initialized())) return []; // no Config: no period can exist yet
     const ps: bigint[] = [];
     for (let p = range.from < 0n ? 0n : range.from; p <= range.to; p++) ps.push(p);
     const addrs = await Promise.all(ps.map((p) => this.periodPda(p)));
@@ -437,6 +472,7 @@ export class ChainData implements PriceLandData {
 
   async getSlots(range: PeriodRange, bands?: BandRange): Promise<Slot[]> {
     await this.ready();
+    if (!(await this.initialized())) return []; // no Config: nothing can exist yet
     const ps: bigint[] = [];
     for (let p = range.from < 0n ? 0n : range.from; p <= range.to; p++) ps.push(p);
     const perPeriod = await mapLimit(ps, RPC_CONCURRENCY, async (p) => {
@@ -472,6 +508,7 @@ export class ChainData implements PriceLandData {
 
   async getOwnedSlots(user: UserId): Promise<Slot[]> {
     await this.ready();
+    if (!(await this.initialized())) return []; // no Config: nothing can exist yet
     if (!isAddress(user)) return [];
     const slots = await this.fetchSlots([{ offset: SLOT_TOP_BIDDER_OFFSET, bytes: addressBytes.encode(address(user)) }]);
     return slots.sort(sortOwned);
@@ -490,8 +527,7 @@ export class ChainData implements PriceLandData {
   async getWalletBalance(user: UserId): Promise<bigint> {
     if (!isAddress(user)) return 0n;
     const view = await this.configView().catch(() => null);
-    const mint = view?.usdcMint ?? (publicEnv.usdcMint && isAddress(publicEnv.usdcMint) ? address(publicEnv.usdcMint) : null);
-    if (!mint) return 0n;
+    const mint = view?.usdcMint ?? address(publicEnv.usdcMint);
     const ata = await userTokenAccount(address(user), mint);
     try {
       const { value } = await this.client.rpc.getTokenAccountBalance(ata, { commitment: COMMITMENT }).send();
@@ -525,6 +561,7 @@ export class ChainData implements PriceLandData {
 
   async getBidHistory(p: bigint, i: bigint): Promise<BidRecord[]> {
     await this.ready();
+    if (!(await this.initialized())) return []; // no Config: nothing can exist yet
     const slot = await this.slotPda(p, i);
     const sigs = await this.client.rpc.getSignaturesForAddress(slot, { limit: HISTORY_LIMIT, commitment: COMMITMENT }).send();
     const ok = sigs.filter((s) => s.err === null);
@@ -552,6 +589,7 @@ export class ChainData implements PriceLandData {
    */
   async getFrontierUnlocks(): Promise<UnlockRecord[]> {
     await this.ready();
+    if (!(await this.initialized())) return []; // no Config: nothing can exist yet
     const sigs = await this.client.rpc
       .getSignaturesForAddress(this.configPda!, {
         limit: UNLOCK_SCAN_LIMIT,
@@ -600,7 +638,15 @@ export class ChainData implements PriceLandData {
       player: player?.kind === "player" ? player.data : null,
       slot: slot?.kind === "slot" ? slot.data : null,
       period: period?.kind === "period" ? period.data : null,
+      tokenAccountExists: await this.tokenAccountExists(user, view.usdcMint),
     };
+  }
+
+  /** Whether the player's USDC associated token account exists (fresh read). */
+  private async tokenAccountExists(user: UserId, mint: Address): Promise<boolean> {
+    const ata = await userTokenAccount(address(user), mint);
+    const { value } = await this.client.rpc.getAccountInfo(ata, { encoding: "base64", commitment: COMMITMENT }).send();
+    return value !== null;
   }
 
   async preview(user: UserId, action: UserAction): Promise<TxPreview> {
@@ -614,12 +660,11 @@ export class ChainData implements PriceLandData {
       feePayer: user,
       cluster: CLUSTER,
       programId: this.programAddress as string,
-      mode: "chain" as const,
     };
     try {
       await this.ready();
       const signer = this.signerFor(user);
-      const { view, player, slot, period } = await this.previewState(user, action);
+      const { view, player, slot, period, tokenAccountExists } = await this.previewState(user, action);
       const params = view.config.params;
       if (action.type === "Lock") base.amount = slot ? lockAmounts(params, slot.topBid).total : action.maxCost;
       if (action.type === "WithdrawRefund") base.receive = player && player.refundAmount > 0n ? player.refundAmount : null;
@@ -635,6 +680,7 @@ export class ChainData implements PriceLandData {
           escrow: view.escrow,
           registered: player !== null,
           topBidder: slot?.topBidder ?? null,
+          tokenAccountExists,
         },
         action,
       );
@@ -659,18 +705,6 @@ export class ChainData implements PriceLandData {
     const events: DataEvent[] = [{ scope: "wallet", user: preview.user }, { scope: "player", user: preview.user }, { scope: "config" }];
     if ("p" in a) events.push({ scope: "slots", p: a.p, i: a.i }, { scope: "periods", p: a.p });
     this.emit(...events);
-    return { signature: result.context.signature, mode: "chain" };
-  }
-
-  async requestFaucet(user: UserId, turnstileToken: string | null): Promise<FaucetResult> {
-    const res = await fetch("/api/faucet", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ wallet: user, turnstileToken }),
-    });
-    const body = (await res.json().catch(() => ({}))) as { error?: string; amount?: string; signature?: string };
-    if (!res.ok) throw new Error(body.error ?? `Faucet failed (${res.status})`);
-    this.emit({ scope: "wallet", user });
-    return { amount: BigInt(body.amount ?? "0"), signature: body.signature ?? null };
+    return { signature: result.context.signature };
   }
 }

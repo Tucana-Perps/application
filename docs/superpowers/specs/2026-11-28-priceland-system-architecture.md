@@ -14,7 +14,6 @@ flowchart LR
   subgraph Offchain["Off-chain (ours)"]
     WEB["Web app<br/>Next.js on Vercel"]
     KEEP["Keeper<br/>Node service on Fly.io"]
-    FAUCET["Faucet API<br/>demo USDC"]
   end
   subgraph Shared["Shared rulebook (no chain)"]
     ENGINE["@priceland/engine<br/>TypeScript, pure"]
@@ -23,7 +22,7 @@ flowchart LR
   subgraph Solana["Solana devnet"]
     PROG["priceland program<br/>Anchor"]
     CL["Chainlink BTC/USD feed<br/>6PxBx93…kFJe"]
-    USDC["Demo USDC mint"]
+    USDC["Circle devnet USDC mint<br/>4zMMC9s…ncDU"]
   end
   CLNODES["Chainlink nodes"] -- "new round every ~3 s" --> CL
   KEEP -- "watch feed" --> CL
@@ -31,7 +30,7 @@ flowchart LR
   PROG -- "reads" --> CL
   WEB -- "bid / lock / claim (wallet-signed)" --> PROG
   WEB -- "read accounts + websocket" --> PROG
-  WEB -- "request tokens" --> FAUCET --> USDC
+  CFAUCET["faucet.circle.com<br/>(Circle, Solana Devnet)"] -- "players get USDC" --> USDC
   ENGINE -. "imported by" .-> WEB
   ENGINE -. "imported by" .-> KEEP
   VEC -. "replayed against" .-> ENGINE
@@ -46,7 +45,7 @@ flowchart LR
 | **Chainlink feed** | BTC/USD price, pushed by Chainlink's nodes | The price |
 | **Keeper** | Calls `public_checkpoint` after each new oracle round. Anyone can run one. | Nothing. A missing or bad keeper only delays crediting, which the 60 s gap cap bounds. It cannot choose a price. |
 | **Web app** | Shows the grid, sends wallet-signed transactions, and ticks rent on screen | Nothing. The display can be wrong, but the money can't. |
-| **Faucet** | Hands out demo USDC on devnet so judges can play | Nothing. Devnet only. |
+| **Circle's devnet faucet** (not ours) | Hands out Circle's devnet USDC; the web app links to it (and to faucet.solana.com for SOL) | Nothing. Devnet only. |
 | **Engine** | The executable copy of the rulebook. Off-chain only. | It defines the expected results that the program is tested against. |
 
 ## 3. Main flows
@@ -65,7 +64,7 @@ flowchart LR
 ## 4. Design choices at this level
 
 - **No backend database and no indexer.** Everything the web app shows is read from program accounts, so no off-chain state can disagree with the chain.
-- **Nothing off-chain is trusted with money or the price.** Losing the keeper, the web app or the faucet stops convenience, not correctness.
+- **Nothing off-chain is trusted with money or the price.** Losing the keeper or the web app stops convenience, not correctness.
 - **The engine is shared code.** The web app, the keeper and the tests all use the same rule implementation, so the UI never shows a number the program would reject.
 
 ## 5. How the Hyperliquid core reuses this

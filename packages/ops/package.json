@@ -2,7 +2,7 @@
   "name": "@priceland/ops",
   "version": "0.1.0",
   "private": true,
-  "description": "PriceLand deploy and setup tooling: ATH seed, demo USDC mint, admin_initialize, period warm-up (run via scripts/deploy)",
+  "description": "PriceLand deploy and setup tooling: ATH seed, admin_initialize (Circle devnet USDC), period warm-up, plus a localnet-only test mint (run via scripts/deploy)",
   "type": "module",
   "engines": {
     "node": ">=22"

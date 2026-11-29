@@ -78,13 +78,13 @@ Not yet built: an instruction that closes a claimed and swept slot and returns i
 4. **Pools:** the current period's rent pool, event pool, treasury and frontier unlocks.
 
 **How it works:**
-- **Data source:** `NEXT_PUBLIC_DATA_SOURCE` selects `mock` (the default: an in-memory game around the live price) or `chain` (the deployed program). Chain mode reads Config, Period, Slot and Player through the generated decoders (owner, discriminator and size checked first), keeps them live with one `programNotifications` subscription, reads bid history and frontier unlocks from `emit_cpi` events, and builds every instruction with the generated builders (prepending `user_register` for a new player). It is tested against the real program in LiteSVM, not yet against a devnet deployment. Known limits: frontier-unlock history scans only recent Config transactions, and bid history the last 40 per slot.
+- **Data source:** the app always reads the deployed program; there is no mock mode and no fake or seeded data. When the program has no Config account on the cluster, the app says "Program not initialized on this cluster" and shows empty states ("No bids yet") instead of placeholders; the live Chainlink price and the Hyperliquid candle chart still show. It reads Config, Period, Slot and Player through the generated decoders (owner, discriminator and size checked first), keeps them live with one `programNotifications` subscription, reads bid history and frontier unlocks from `emit_cpi` events, and builds every instruction with the generated builders (prepending `user_register` for a new player, and `CreateIdempotent` for the player's USDC associated token account, payer = the player, when it does not exist yet). It is tested against the real program in LiteSVM, not yet against a devnet deployment. Known limits: frontier-unlock history scans only recent Config transactions, and bid history the last 40 per slot.
 - **Loading:** reads the program accounts for the visible periods, then keeps them current with websocket subscriptions.
-- **Rules:** imports the engine for minimum bid, lock cost, raise percentage and projected rent. Band maths and rule previews call the engine, and mock mode runs on the engine's `apply` reducer. The app builds with webpack (`--webpack`) because Turbopack can't resolve the `.js` import extensions in the engine and client TypeScript sources.
+- **Rules:** imports the engine for minimum bid, lock cost, raise percentage and projected rent. Band maths and rule previews call the engine. The app builds with webpack (`--webpack`) because Turbopack can't resolve the `.js` import extensions in the engine and client TypeScript sources.
 - **Signing:** the player's wallet signs every transaction; the app simulates first and shows the result.
 - **Price chart:** drawn from the same Chainlink feed the program settles on.
-- **Faucet:** an API route (`/api/faucet`) that mints demo USDC (the server holds the mint authority). It is rate-limited per wallet and per IP, and protected by a Cloudflare Turnstile challenge.
-- **Configuration** (`apps/web/.env.example`). Public, inlined into the browser bundle: `NEXT_PUBLIC_DATA_SOURCE`, `NEXT_PUBLIC_RPC_URL`, `NEXT_PUBLIC_RPC_WS_URL` (derived when unset), `NEXT_PUBLIC_PROGRAM_ID`, `NEXT_PUBLIC_DEMO_USDC_MINT`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY`. Server only, for the faucet route: `FAUCET_RPC_URL` (must be devnet; the genesis hash is checked), `DEMO_USDC_MINT`, `FAUCET_MINT_AUTHORITY`, `TURNSTILE_SECRET_KEY`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`.
+- **USDC:** Circle's devnet USDC (`4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`, classic SPL Token, 6 decimals), pinned in `Config.usdc_mint` by `admin_initialize`. The app shows and uses the mint from Config. There is no in-app faucet: the app links to faucet.circle.com (select Solana Devnet) and faucet.solana.com.
+- **Configuration** (`apps/web/.env.example`). All public, inlined into the browser bundle: `NEXT_PUBLIC_RPC_URL`, `NEXT_PUBLIC_RPC_WS_URL` (derived when unset), `NEXT_PUBLIC_PRICELAND_PROGRAM_ID`, `NEXT_PUBLIC_USDC_MINT` (fallback until Config is readable; defaults to Circle's devnet USDC). There are no server-only variables.
 - **New players:** the first transaction also includes `user_register`, so players never see a separate sign-up step.
 
 ## 4. Testing
@@ -96,7 +96,7 @@ Not yet built: an instruction that closes a claimed and swept slot and returns i
 | Program vs vectors (LiteSVM) | The program matches the engine on core and generated vectors. Clock and oracle are set inside the test VM (spec section 2). |
 | Program instruction tests (LiteSVM) | The security doc 3.8 negative cases, the oracle decoder against a real devnet snapshot, params against `rulebook/params`, and compute units |
 | Integration (Surfpool, forking devnet with the real Chainlink account) | Keeper, program and client work end to end |
-| Web smoke test (Playwright on the deployed devnet app) | A judge's path works: connect, faucet, bid, lock, claim |
+| Web smoke test (Playwright on the deployed devnet app) | A judge's path works: connect, fund from the Circle and Solana faucets, bid, lock, claim |
 | CI (GitHub Actions) | All of the above on every push; generated-file drift check; `anchor build` with a committed `Cargo.lock` |
 
 **As built (2026-11-29):** `tests/solana-vectors` holds 28 Rust tests, all passing, including the replay of all 40 core vectors. The replay checks every listed state path and event, the exact error with no state change on a rejected step, and invariants 1–3 and 5 after every step; it does not yet compare the full state with the engine's. Generated vectors, Surfpool integration and the Playwright smoke test are not yet built. CI runs five jobs: TypeScript (typecheck, lint, test), generated-file drift (`bands.json`, `errors.json`, the `ErrorName` type and `VERSION`), the Solana program (`anchor build` with Solana CLI 3.1.10 and Anchor 1.1.2, checksum-verified, then the LiteSVM tests), a report-only dependency audit, and a `gitleaks` secret scan. The generated client in `packages/client-solana` is not yet drift-checked in CI.
@@ -116,7 +116,7 @@ Not yet built: an instruction that closes a claimed and swept slot and returns i
   tests/
     solana-vectors/                LiteSVM harness (Rust) replaying rulebook/vectors
   apps/
-    web/                           Next.js app + faucet API route
+    web/                           Next.js app (client-side; no API routes)
   services/
     keeper/                        keeper service
   scripts/                         CI and generated-file checks
@@ -128,5 +128,5 @@ Not yet built: an instruction that closes a claimed and swept slot and returns i
 ## 6. Decisions (approved 2026-11-28)
 
 1. **One escrow token account,** with treasury and event pool kept as ledger figures in `Config`. The admin can withdraw only the treasury figure.
-2. **Demo USDC:** our own devnet mint with an in-app faucet, so judges can play in one click. The alternative is Circle's devnet USDC, which needs Circle's faucet and has per-hour limits.
+2. **USDC (revised 2026-11-29):** Circle's devnet USDC (`4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`), funded from faucet.circle.com. This replaces the earlier plan of our own mint with an in-app faucet: no mint authority to guard, and no faucet route, rate limiter or bot check to run.
 3. **Stretch goal:** sponsored transaction fees, where our server pays the SOL fee, so judges need no devnet SOL. Build it only if Dec 5 goes well.

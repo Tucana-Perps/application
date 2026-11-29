@@ -3,8 +3,7 @@
 import { Gavel, Lock, Mountain, Sparkles } from "lucide-react";
 import { useMemo, useState } from "react";
 import { lower } from "@/lib/bands";
-import { formatBps, formatClock, formatCountdown, formatDateTime, formatHour, formatPrice, formatUsdc, parseUsdc } from "@/lib/format";
-import { who } from "@/lib/data/mock-data";
+import { formatBps, formatClock, formatCountdown, formatDateTime, formatHour, formatPrice, formatUsdc, parseUsdc, who } from "@/lib/format";
 import { useApp, useBidHistory, useConfig, useNowMs, useNowSec, usePeriods, useSlot } from "@/lib/hooks";
 import { DEVNET_PARAMS } from "@/lib/params";
 import {

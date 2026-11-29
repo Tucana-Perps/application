@@ -1,14 +1,15 @@
 "use client";
 
-import { Droplets, LogOut, Wallet } from "lucide-react";
+import { LogOut, Wallet } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { formatPrice, formatUsdc, shortAddress } from "@/lib/format";
-import { useApp, useNowSec, usePrice, useWalletBalance } from "@/lib/hooks";
+import { useApp, useChainStatus, useNowSec, usePrice, useWalletBalance } from "@/lib/hooks";
 import { DEVNET_PARAMS } from "@/lib/params";
 import { explorerAddressUrl } from "@/lib/solana-client";
 import { cn } from "@/lib/utils";
+import { FaucetLinks } from "./faucet-links";
 import { Button } from "./ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
@@ -19,17 +20,22 @@ const NAV = [
 ];
 
 export function DevnetBanner() {
-  const { data } = useApp();
+  const { data: status } = useChainStatus();
+  const dataText = !status
+    ? "on-chain program"
+    : status.rpc === "unreachable"
+      ? "RPC unreachable"
+      : status.initialized
+        ? "on-chain program"
+        : "program not initialized";
   return (
     <div className="sticky top-0 z-40 flex h-7 items-center overflow-hidden border-b border-live/40 bg-[oklch(0.2_0.03_70)] text-[11px] font-semibold tracking-[0.16em] text-live uppercase">
       <div className="devnet-stripes h-full w-10 shrink-0" aria-hidden />
       <div className="flex min-w-0 flex-1 items-center justify-center gap-3 px-3">
         <span>Devnet</span>
-        <span className="text-live/60 hidden sm:inline">Demo USDC has no value</span>
+        <span className="text-live/60 hidden sm:inline">Devnet USDC has no value</span>
         <span className="text-live/60 hidden md:inline">·</span>
-        <span className={cn("hidden md:inline", data.kind === "mock" ? "text-live" : "text-live/60")}>
-          Data: {data.kind === "mock" ? "mock game (live price)" : "on-chain program"}
-        </span>
+        <span className="text-live/60 hidden md:inline">Data: {dataText}</span>
       </div>
       <div className="devnet-stripes h-full w-10 shrink-0" aria-hidden />
     </div>
@@ -92,7 +98,7 @@ export function PriceTicker() {
 }
 
 function AccountButton() {
-  const { account, openWalletDialog, disconnect, requestFaucet } = useApp();
+  const { account, openWalletDialog, disconnect } = useApp();
   const { data: balance } = useWalletBalance(account.address);
   if (!account.address) {
     return (
@@ -103,12 +109,9 @@ function AccountButton() {
   }
   return (
     <div className="flex items-center gap-1.5">
-      <Button size="sm" variant="secondary" onClick={requestFaucet} title="Get demo USDC">
-        <Droplets className="text-mine" />
-        <span className="hidden sm:inline">Faucet</span>
-      </Button>
+      <FaucetLinks compact />
       <a
-        href={account.source === "wallet" ? explorerAddressUrl(account.address) : undefined}
+        href={explorerAddressUrl(account.address)}
         target="_blank"
         rel="noopener noreferrer"
         className="flex h-8 items-center gap-2 rounded-md border border-border-strong bg-panel px-2.5 font-mono text-xs tabular"

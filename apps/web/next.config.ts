@@ -12,13 +12,12 @@ const workspaceRoot = path.join(here, "../..");
 const rpcUrl = process.env.NEXT_PUBLIC_RPC_URL || "https://api.devnet.solana.com";
 const wsUrl = process.env.NEXT_PUBLIC_RPC_WS_URL || rpcUrl.replace(/^http/, "ws");
 const origin = (url: string) => new URL(url).origin; // strips paths and API-key query strings
-const TURNSTILE = "https://challenges.cloudflare.com";
 
 const csp = [
   "default-src 'self'",
   // Next.js App Router hydration uses inline scripts; nonces would force every page dynamic.
-  // Turnstile's script is the only third-party script. 'unsafe-eval' only for dev tooling.
-  `script-src 'self' 'unsafe-inline' ${TURNSTILE}${isDev ? " 'unsafe-eval'" : ""}`,
+  // No third-party scripts. 'unsafe-eval' only for dev tooling.
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:", // wallet icons are data: URIs
   "font-src 'self'",
@@ -27,10 +26,9 @@ const csp = [
     origin(rpcUrl),
     origin(wsUrl),
     "https://api.hyperliquid.xyz",
-    TURNSTILE,
     ...(isDev ? ["ws://localhost:*", "ws://127.0.0.1:*"] : []),
   ].join(" "),
-  `frame-src ${TURNSTILE}`,
+  "frame-src 'none'",
   "worker-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'self'",

@@ -58,6 +58,7 @@ const USDC = 1_000_000n;
 const p = 100n;
 const i = 4082n;
 const T = periodStart(P, p);
+const SYSTEM_PROGRAM = "11111111111111111111111111111111" as Address;
 const CONFIG_SPACE = 388; // 8 + Config::INIT_SPACE (rulebook_version max_len 16)
 
 async function setup() {
@@ -128,6 +129,9 @@ async function setup() {
     put(ata, TOKEN_PROGRAM_ADDRESS, tokenAccount(signer.address, usdc));
     return { signer, ata };
   };
+  /** Removes an account (the player closed their USDC token account). */
+  const remove = (a: Address) =>
+    svm.setAccount({ address: a, programAddress: SYSTEM_PROGRAM, data: new Uint8Array(), executable: false, lamports: lamports(0n), space: 0n });
 
   const read = async (a: Address) => {
     const acc = svm.getAccount(a);
@@ -156,6 +160,7 @@ async function setup() {
       escrow,
       registered: (await playerOf(who.address)) !== null,
       topBidder: slot?.topBidder ? (slot.topBidder as Address) : null,
+      tokenAccountExists: svm.getAccount((await findAssociatedTokenPda({ owner: who.address, mint, tokenProgram: TOKEN_PROGRAM_ADDRESS }))[0]).exists,
     };
     const built = await buildActionInstructions(ctx, action);
     svm.expireBlockhash();
@@ -163,7 +168,7 @@ async function setup() {
     return { names: built.names, signature: result.context.signature };
   };
 
-  return { client, svm, setClock, user, slotOf, playerOf, balance, act, escrow, mint };
+  return { client, svm, setClock, user, remove, slotOf, playerOf, balance, act, escrow, mint };
 }
 
 describe.skipIf(!SO)("web-built transactions on the real program (LiteSVM)", () => {
@@ -219,6 +224,24 @@ describe.skipIf(!SO)("web-built transactions on the real program (LiteSVM)", () 
     await env.act(bob.signer, { type: "WithdrawRefund" });
     expect(env.balance(bob.ata)).toBe(before + 24n * USDC);
     expect(await env.playerOf(bob.signer.address)).toEqual({ refundAmount: 0n });
+  });
+
+  it("creates a missing USDC token account (payer = player) in the same transaction as the withdraw", async () => {
+    const env = await setup();
+    const alice = await env.user(100n * USDC);
+    const bob = await env.user(100n * USDC);
+    await env.act(alice.signer, { type: "Bid", p, i, amount: 10n * USDC });
+    await env.act(bob.signer, { type: "Bid", p, i, amount: 11n * USDC }); // alice's 10 USDC becomes a refund
+    env.remove(alice.ata);
+    expect(env.svm.getAccount(alice.ata).exists).toBe(false);
+
+    const solBefore = env.svm.getBalance(alice.signer.address) ?? 0n;
+    const w = await env.act(alice.signer, { type: "WithdrawRefund" });
+    expect(w.names).toEqual(["create_associated_token_account_idempotent", "user_withdraw_refund"]);
+    expect(env.balance(alice.ata)).toBe(10n * USDC);
+    expect(await env.playerOf(alice.signer.address)).toEqual({ refundAmount: 0n });
+    // The player paid the token account's rent.
+    expect((env.svm.getBalance(alice.signer.address) ?? 0n) < solBefore).toBe(true);
   });
 
   it("the program rejects an outbid that leaves out prev_player, and a lock over maxCost", async () => {

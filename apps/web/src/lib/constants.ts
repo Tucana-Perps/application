@@ -1,13 +1,14 @@
-// Constants shared by the browser and the faucet route. Nothing secret belongs here.
+// Constants shared across the browser app. Nothing secret belongs here.
 
-/** Fixed faucet amount: 100 demo USDC (micro-USDC). Security doc 5.2: fixed amount per request. */
-export const FAUCET_AMOUNT = 100_000_000n;
+/** Circle's devnet USDC (classic SPL Token, 6 decimals). The program's Config.usdc_mint is authoritative. */
+export const CIRCLE_DEVNET_USDC_MINT = "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU";
 
-/** Demo USDC has 6 decimals (rulebook/params usdc.decimals). */
-export const DEMO_USDC_DECIMALS = 6;
+/** USDC has 6 decimals (rulebook/params usdc.decimals). */
+export const USDC_DECIMALS = 6;
 
-/** Genesis hash of Solana devnet. The faucet refuses any RPC that reports something else. */
-export const DEVNET_GENESIS_HASH = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
+/** Where players get devnet funds. Circle's faucet: select Solana Devnet. */
+export const USDC_FAUCET_URL = "https://faucet.circle.com";
+export const SOL_FAUCET_URL = "https://faucet.solana.com";
 
 export const CLUSTER = "devnet" as const;
 export const WALLET_CHAIN = "solana:devnet" as const;

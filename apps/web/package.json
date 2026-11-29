@@ -2,7 +2,7 @@
   "name": "@priceland/web",
   "version": "0.1.0",
   "private": true,
-  "description": "PriceLand web app: land grid, slot drawer, my land, pools, faucet API",
+  "description": "PriceLand web app: land grid, slot drawer, my land, pools (reads the deployed program)",
   "type": "module",
   "scripts": {
     "dev": "next dev --webpack",
@@ -13,7 +13,6 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@marsidev/react-turnstile": "1.6.3",
     "@priceland/client-solana": "workspace:*",
     "@priceland/engine": "workspace:*",
     "@solana-program/token": "0.18.0",
@@ -23,8 +22,6 @@
     "@solana/kit-plugin-wallet": "0.23.0",
     "@solana/react": "8.6.0",
     "@tanstack/react-query": "5.108.4",
-    "@upstash/ratelimit": "2.2.2",
-    "@upstash/redis": "1.41.1",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "lightweight-charts": "5.3.0",
@@ -34,7 +31,6 @@
     "radix-ui": "1.8.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "server-only": "0.0.1",
     "sonner": "2.0.8",
     "tailwind-merge": "3.7.1"
   },

@@ -1,4 +1,4 @@
-// Hyperliquid's free info API, used for chart history (display only) and to seed the mock.
+// Hyperliquid's free info API, used for chart history (display only).
 // Settlement never uses this: the program reads Chainlink alone.
 
 export const HYPERLIQUID_INFO_URL = "https://api.hyperliquid.xyz/info";
@@ -64,9 +64,4 @@ export async function fetchCandles(opts: {
   });
   if (!res.ok) throw new Error(`Hyperliquid candleSnapshot failed: ${res.status}`);
   return parseCandles(await res.json());
-}
-
-/** Display price (USD, float) → 1e-8 USD integer. Only for seeding mock data, never for money. */
-export function usdTo1e8(usd: number): bigint {
-  return BigInt(Math.round(usd * 1e4)) * 10_000n;
 }

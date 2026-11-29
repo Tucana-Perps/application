@@ -1,7 +1,7 @@
 "use client";
 
 import type { Period, Slot } from "@priceland/engine";
-import { ArrowDownToLine, Droplets, Lock, Wallet } from "lucide-react";
+import { ArrowDownToLine, Lock, Wallet } from "lucide-react";
 import { useMemo } from "react";
 import { lower } from "@/lib/bands";
 import { formatCountdown, formatDateTime, formatPrice, formatUsdc } from "@/lib/format";
@@ -9,13 +9,14 @@ import { useApp, useConfig, useNowMs, useNowSec, useOwnedSlots, usePeriods, useP
 import { DEVNET_PARAMS } from "@/lib/params";
 import { isCovered, periodOf, periodStart, rentView } from "@/lib/rules";
 import { cn } from "@/lib/utils";
+import { FaucetLinks } from "./faucet-links";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 
 const P = DEVNET_PARAMS;
 
 export function MyLand() {
-  const { account, openWalletDialog, requestFaucet, review } = useApp();
+  const { account, openWalletDialog, review } = useApp();
   const now = useNowSec();
   const { data: balance } = useWalletBalance(account.address);
   const { data: player } = usePlayer(account.address);
@@ -51,10 +52,8 @@ export function MyLand() {
   return (
     <div className="space-y-6">
       <div className="grid gap-3 sm:grid-cols-3">
-        <StatCard label="Wallet" value={balance !== undefined ? formatUsdc(balance) : "…"} unit="demo USDC">
-          <Button size="sm" variant="secondary" onClick={requestFaucet}>
-            <Droplets className="text-mine" /> Faucet
-          </Button>
+        <StatCard label="Wallet" value={balance !== undefined ? formatUsdc(balance) : "…"} unit="USDC">
+          <FaucetLinks />
         </StatCard>
         <StatCard label="Refund balance" value={formatUsdc(refund)} unit="USDC" hint="Outbid bids land here. Withdraw any time, even while paused.">
           <Button size="sm" variant="mine" disabled={refund === 0n} onClick={() => review({ type: "WithdrawRefund" })}>

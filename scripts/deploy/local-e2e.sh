@@ -7,8 +7,9 @@
 # It creates throwaway keypairs in a fresh temp directory outside the repo (deleted at the end
 # unless KEEP_WORK=1), loads target/deploy/priceland.so at the program id from Anchor.toml with
 # the throwaway upgrade authority, upgrades it once with `solana program deploy` (the same command
-# the devnet deploy uses), then runs ath-seed (offline fixture), create-mint, initialize and
-# open-periods, including dry runs, re-runs and the refusals.
+# the devnet deploy uses), then runs ath-seed (offline fixture), create-mint (a local stand-in for
+# Circle's devnet USDC, which does not exist on a localnet), initialize and open-periods, including
+# dry runs, re-runs and the refusals.
 #
 # Env: LOCAL_RPC_PORT (default 18899; the websocket is the next port), KEEP_WORK=1 (keeps the
 # temp dir, including transcript.log with every tool's output).
@@ -70,7 +71,7 @@ expect_fail() {
 }
 
 step "throwaway keypairs in $keys"
-for k in upgrade-authority faucet-mint-authority payer; do
+for k in upgrade-authority test-mint-authority payer; do
   solana-keygen new --no-bip39-passphrase --silent --force -o "$keys/$k.json" > /dev/null
   chmod 600 "$keys/$k.json"
 done
@@ -92,14 +93,14 @@ done
 solana -u "$url" cluster-version > /dev/null 2>&1 || die "validator did not start"
 ok "validator up"
 
-for k in upgrade-authority faucet-mint-authority payer; do
+for k in upgrade-authority test-mint-authority payer; do
   solana -u "$url" airdrop 100 "$(solana-keygen pubkey "$keys/$k.json")" > /dev/null
 done
 ok "funded local keys"
 
 export SOLANA_RPC_URL="$url"
 export UPGRADE_AUTHORITY_KEYPAIR="$keys/upgrade-authority.json"
-export FAUCET_MINT_AUTHORITY_KEYPAIR="$keys/faucet-mint-authority.json"
+export TEST_MINT_AUTHORITY_KEYPAIR="$keys/test-mint-authority.json"
 export DEPLOY_PAYER_KEYPAIR="$keys/payer.json"
 export PRICELAND_PROGRAM_ID="$program_id"
 L=(--url "$url" --cluster localnet)
@@ -121,13 +122,13 @@ expect_ok "athBandSeed +4841" "ath-seed read-only" "$deploy/ath-seed.sh" --input
 expect_fail "signed-off-by" "ath-seed --write needs a sign-off" "$deploy/ath-seed.sh" --input "$work/candles.json" --write --out "$work/ath-seed.json"
 expect_ok "wrote" "ath-seed --write" "$deploy/ath-seed.sh" --input "$work/candles.json" --write --signed-off-by "local-e2e" --out "$work/ath-seed.json"
 
-step "demo USDC mint"
+step "local test USDC mint (devnet uses Circle USDC)"
 expect_fail "pass --cluster localnet" "create-mint refuses a non-devnet RPC without --cluster" "$deploy/create-mint.sh" --url "$url"
 expect_ok "dry run: nothing sent" "create-mint dry run" "$deploy/create-mint.sh" "${L[@]}"
-expect_ok "NEXT_PUBLIC_DEMO_USDC_MINT=" "create-mint --yes" "$deploy/create-mint.sh" "${L[@]}" --yes
-mint="$(sed -n 's/^  DEMO_USDC_MINT=\(.*\)$/\1/p' "$work/last.log")"
+expect_ok "USDC_MINT=" "create-mint --yes" "$deploy/create-mint.sh" "${L[@]}" --yes
+mint="$(sed -n 's/^  USDC_MINT=\(.*\)$/\1/p' "$work/last.log")"
 [ -n "$mint" ] || die "no mint address in output"
-export DEMO_USDC_MINT="$mint"
+export USDC_MINT="$mint"
 echo "mint $mint"
 
 step "admin_initialize"

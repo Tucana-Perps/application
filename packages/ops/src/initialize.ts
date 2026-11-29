@@ -1,8 +1,11 @@
-// admin_initialize: creates Config and the escrow, pinning the demo USDC mint, the params and
+// admin_initialize: creates Config and the escrow, pinning the USDC mint, the params and
 // the reviewed ATH band seed forever (security doc 3.6). The signer must be the program's upgrade
 // authority.
 //
-//   UPGRADE_AUTHORITY_KEYPAIR=~/keys/priceland-devnet/upgrade-authority.json DEMO_USDC_MINT=<mint> \
+// On devnet the mint defaults to Circle's devnet USDC; it is verified to be a 6-decimal classic SPL
+// Token mint before anything is sent.
+//
+//   UPGRADE_AUTHORITY_KEYPAIR=~/keys/priceland-devnet/upgrade-authority.json \
 //     scripts/deploy/initialize.sh          # checks + simulation + summary, nothing sent
 //   ... scripts/deploy/initialize.sh --yes  # send
 import { readFileSync } from "node:fs";
@@ -31,13 +34,17 @@ import {
   simulateAndMaybeSend,
 } from "./solana.js";
 
+/** Circle's devnet USDC (classic SPL Token, 6 decimals). */
+export const CIRCLE_DEVNET_USDC_MINT = "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU";
+
 const HELP = `Usage: scripts/deploy/initialize.sh [--admin <keypair>] [--mint <address>] [--seed-file <file>] [--yes]
 
 Calls admin_initialize once. Checks the cluster (devnet unless --cluster), that the signer is the
 program's upgrade authority, the mint (6 decimals, SPL Token), and the signed-off ATH seed file;
 simulates and prints the summary. Sends only with --yes.
   --admin <path>      upgrade authority keypair (env UPGRADE_AUTHORITY_KEYPAIR); becomes Config.admin
-  --mint <address>    demo USDC mint (env DEMO_USDC_MINT)
+  --mint <address>    USDC mint (env USDC_MINT; default on devnet: Circle's devnet USDC
+                      ${CIRCLE_DEVNET_USDC_MINT}; required on other clusters)
   --seed-file <path>  reviewed ATH seed (default: rulebook/params/ath-seed.devnet.json)
 
 ${COMMON_HELP}`;
@@ -85,11 +92,15 @@ main(async () => {
   const seedFile = loadAthSeedFile(seedPath);
   const athBandSeed = verifyAthSeedFile(seedFile, params.bands);
 
-  const mintRaw = values.mint ?? process.env.DEMO_USDC_MINT;
-  if (!mintRaw || !isAddress(mintRaw)) throw new Error("set DEMO_USDC_MINT (or --mint) to the demo USDC mint address from create-mint.sh");
-  const mint = address(mintRaw);
-
   const conn = await connect({ url: values.url, wsUrl: values["ws-url"], cluster: values.cluster });
+  const mintRaw = values.mint ?? process.env.USDC_MINT ?? (conn.cluster === "devnet" ? CIRCLE_DEVNET_USDC_MINT : undefined);
+  if (!mintRaw || !isAddress(mintRaw)) {
+    throw new Error(`set USDC_MINT (or --mint) to a 6-decimal SPL Token mint (on devnet the default is ${CIRCLE_DEVNET_USDC_MINT})`);
+  }
+  const mint = address(mintRaw);
+  if (conn.cluster === "devnet" && mint !== CIRCLE_DEVNET_USDC_MINT) {
+    console.warn(`warning: ${mint} is not Circle's devnet USDC (${CIRCLE_DEVNET_USDC_MINT}); players will not get it from faucet.circle.com`);
+  }
   const programId = resolveProgramId(values["program-id"]);
   const tomlId = anchorTomlProgramId(conn.cluster);
   if (tomlId && tomlId !== programId) {
@@ -123,9 +134,6 @@ main(async () => {
   if (mintAcc.data.decimals !== 6) throw new Error(`mint ${mint} has ${mintAcc.data.decimals} decimals; need 6`);
   const mintAuthority = isSome(mintAcc.data.mintAuthority) ? mintAcc.data.mintAuthority.value : "none (fixed supply!)";
   const freeze = isSome(mintAcc.data.freezeAuthority) ? mintAcc.data.freezeAuthority.value : "none";
-  if (mintAuthority === admin.address) {
-    console.warn("warning: the mint authority is the upgrade authority. Use a separate faucet key (security doc 4.1).");
-  }
 
   const balance = await getBalance(conn.rpc, admin.address);
   section("Plan: admin_initialize (one time, permanent)");
@@ -137,7 +145,7 @@ main(async () => {
     ["admin (signer)", `${admin.address} (balance ${formatSol(balance)})`],
     ["config PDA", configPda],
     ["escrow PDA", escrowPda],
-    ["demo USDC mint", `${mint} (6 decimals, mint authority ${mintAuthority}, freeze ${freeze})`],
+    ["USDC mint", `${mint}${mint === CIRCLE_DEVNET_USDC_MINT ? " = Circle devnet USDC" : ""} (6 decimals, mint authority ${mintAuthority}, freeze ${freeze})`],
     ["oracle feed", `${oracleFeed} (compiled into the program)`],
     ["rulebook", rulebookVersion],
     ["genesis", `${params.genesis} (${new Date(Number(params.genesis) * 1000).toISOString()}), period ${params.periodLen}s`],

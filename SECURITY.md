@@ -21,7 +21,7 @@ We aim to acknowledge a report within 3 days and to agree a fix and disclosure d
 |---|---|
 | **On-chain program** (`programs/priceland`) | Account validation, PDA seeds, signer checks, oracle checks, arithmetic and rounding, admin powers beyond those listed in the security doc, anything that moves or locks escrowed USDC |
 | **Engine** (`packages/engine`) and **rulebook** (`rulebook/`) | A rule that differs from the [design spec](docs/superpowers/specs/2026-11-28-priceland-design.md), rounding that favours the user, a missing invariant check |
-| **Web app and faucet** (`apps/web`) | Transactions that sign something other than what is shown, XSS from on-chain data, CSP or header gaps, faucet abuse beyond its rate limits, mint authority exposure |
+| **Web app** (`apps/web`) | Transactions that sign something other than what is shown, XSS from on-chain data, CSP or header gaps, a USDC mint other than `Config.usdc_mint` being used |
 | **Keeper** (`services/keeper`) | Key exposure, unsafe RPC trust, anything that lets a third party make it send harmful transactions |
 | **CI and repository** (`.github/`, `scripts/`) | Workflow injection, secrets exposed to untrusted code, supply chain weaknesses |
 
@@ -33,7 +33,7 @@ The threat model, trust boundaries and the list of admin powers are in the [secu
 
 - Test against devnet or a local validator (LiteSVM, Surfpool), never against other players' accounts beyond what the public rules allow.
 - Do not disrupt the shared devnet demo, especially during judging.
-- Use only your own wallets and the in-app faucet.
+- Use only your own wallets, funded from the public devnet faucets (faucet.circle.com for USDC, faucet.solana.com for SOL).
 
 ## Bug bounty
 

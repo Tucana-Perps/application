@@ -2,9 +2,8 @@
 
 import { Mountain } from "lucide-react";
 import { lower } from "@/lib/bands";
-import { formatBps, formatDateTime, formatHour, formatPrice, formatShare, formatUsdc } from "@/lib/format";
-import { who } from "@/lib/data/mock-data";
-import { useApp, useConfig, useNowSec, usePeriods, useSlot, useUnlocks } from "@/lib/hooks";
+import { formatBps, formatDateTime, formatHour, formatPrice, formatShare, formatUsdc, who } from "@/lib/format";
+import { useApp, useChainStatus, useConfig, useNowSec, usePeriods, useSlot, useUnlocks } from "@/lib/hooks";
 import { DEVNET_PARAMS } from "@/lib/params";
 import { periodOf, periodStart, poolOf } from "@/lib/rules";
 import { cn } from "@/lib/utils";
@@ -29,6 +28,7 @@ function Big({ value, unit, tone }: { value: string; unit?: string; tone?: "live
 }
 
 export function Pools() {
+  const { data: status } = useChainStatus();
   const now = useNowSec();
   const { account } = useApp();
   const { data: config } = useConfig();
@@ -138,28 +138,36 @@ export function Pools() {
       </Card>
 
       <Card title="Frontier land">
-        <div className="flex items-center gap-2">
-          <Mountain className="text-live size-5" />
-          <span className="font-mono text-lg tabular">{formatPrice(lower(config.athBand + 1n, P.bands), 0)}</span>
-        </div>
-        <p className="text-muted-foreground mt-1 text-xs">
-          Bands above #{config.athBand.toString()} (the all-time-high band) are frontier. They unlock for good when BTC first reaches them.
-        </p>
-        <div className="label mt-4 mb-2">Unlocks</div>
-        {!unlocks || unlocks.length === 0 ? (
-          <p className="text-faint text-sm">No new bands unlocked yet.</p>
+        {!status?.initialized ? (
+          <p className="text-faint text-sm">
+            {status?.rpc === "unreachable" ? "Cannot reach the devnet RPC." : "Program not initialized on this cluster: no all-time-high band yet."}
+          </p>
         ) : (
-          <ol className="max-h-48 space-y-1 overflow-y-auto">
-            {unlocks.map((u, k) => (
-              <li key={k} className="flex justify-between font-mono text-xs tabular">
-                <span>
-                  #{u.fromBand.toString()}
-                  {u.toBand !== u.fromBand && `–#${u.toBand}`} · {formatPrice(lower(u.toBand, P.bands), 0)}
-                </span>
-                <span className="text-muted-foreground">{formatDateTime(u.time)}</span>
-              </li>
-            ))}
-          </ol>
+          <>
+            <div className="flex items-center gap-2">
+              <Mountain className="text-live size-5" />
+              <span className="font-mono text-lg tabular">{formatPrice(lower(config.athBand + 1n, P.bands), 0)}</span>
+            </div>
+            <p className="text-muted-foreground mt-1 text-xs">
+              Bands above #{config.athBand.toString()} (the all-time-high band) are frontier. They unlock for good when BTC first reaches them.
+            </p>
+            <div className="label mt-4 mb-2">Unlocks</div>
+            {!unlocks || unlocks.length === 0 ? (
+              <p className="text-faint text-sm">No new bands unlocked yet.</p>
+            ) : (
+              <ol className="max-h-48 space-y-1 overflow-y-auto">
+                {unlocks.map((u, k) => (
+                  <li key={k} className="flex justify-between font-mono text-xs tabular">
+                    <span>
+                      #{u.fromBand.toString()}
+                      {u.toBand !== u.fromBand && `–#${u.toBand}`} · {formatPrice(lower(u.toBand, P.bands), 0)}
+                    </span>
+                    <span className="text-muted-foreground">{formatDateTime(u.time)}</span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </>
         )}
       </Card>
     </div>

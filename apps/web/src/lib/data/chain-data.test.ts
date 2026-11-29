@@ -29,11 +29,13 @@ import {
   type Address,
   type Instruction,
 } from "@solana/kit";
+import { ASSOCIATED_TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { describe, expect, it } from "vitest";
 import { DEVNET_PARAMS as P } from "../params";
 import type { AppClient } from "../solana-client";
 import { ChainData } from "./chain-data";
 import { EVENT_IX_TAG, findEventAuthorityPda } from "./chain-codec";
+import { userTokenAccount } from "./chain-instructions";
 import type { DataEvent } from "./types";
 
 const program = PRICELAND_PROGRAM_ADDRESS;
@@ -70,6 +72,8 @@ class FakeChain {
   accounts = new Map<Address, Raw>();
   calls: string[] = [];
   simulateErr: unknown = null;
+  /** Token accounts that exist (getAccountInfo answers non-null). */
+  tokenAccounts = new Set<Address>();
   sent: unknown[] = [];
   txs = new Map<string, unknown>();
   sigs = new Map<Address, { signature: string; err: null }[]>();
@@ -97,6 +101,11 @@ class FakeChain {
     const rpc = {
       getMultipleAccounts: (addrs: Address[]) =>
         req("getMultipleAccounts", () => ({ context: { slot: this.slot }, value: addrs.map((a) => this.wire(this.accounts.get(a))) })),
+      getAccountInfo: (a: Address) =>
+        req("getAccountInfo", () => ({
+          context: { slot: this.slot },
+          value: this.tokenAccounts.has(a) ? { owner: addr(7), data: ["", "base64"], lamports: 1n, executable: false, space: 165n } : null,
+        })),
       getProgramAccounts: (_p: Address, cfg: { filters: ({ dataSize: bigint } | { memcmp: { offset: bigint; bytes: string } })[] }) =>
         req("getProgramAccounts", () => ({
           context: { slot: this.slot },
@@ -280,6 +289,7 @@ describe("ChainData reads", () => {
 describe("ChainData preview (build, simulate, show; sign only after review)", () => {
   it("registers a new player and passes the previous top bidder's Player", async () => {
     const { chain, data } = await world();
+    chain.tokenAccounts.add(await userTokenAccount(ALICE, MINT));
     const pv = await data.preview(ALICE, { type: "Bid", p: 42n, i: 4082n, amount: 11_000_000n });
     expect(pv.simulation).toMatchObject({ ok: true, unitsConsumed: 1234n });
     expect(pv.instructions).toEqual(["user_register", "user_bid"]);
@@ -298,8 +308,40 @@ describe("ChainData preview (build, simulate, show; sign only after review)", ()
     data.dispose();
   });
 
+  it("prepends an idempotent USDC token account create (payer = player) when the player has none", async () => {
+    const { data } = await world();
+    const pv = await data.preview(ALICE, { type: "Bid", p: 42n, i: 4082n, amount: 11_000_000n });
+    expect(pv.simulation).toMatchObject({ ok: true });
+    expect(pv.instructions).toEqual(["create_associated_token_account_idempotent", "user_register", "user_bid"]);
+    const msg = pv.handle as { instructions: Instruction[] };
+    const create = msg.instructions[0]!;
+    expect(create.programAddress).toBe(ASSOCIATED_TOKEN_PROGRAM_ADDRESS);
+    expect(create.accounts![0]!.address).toBe(ALICE); // payer
+    expect(create.accounts![1]!.address).toBe(await userTokenAccount(ALICE, MINT));
+    expect(create.accounts![2]!.address).toBe(ALICE); // owner
+    expect(create.accounts![3]!.address).toBe(MINT); // Config.usdc_mint
+    expect(create.data).toEqual(new Uint8Array([1])); // CreateIdempotent
+    data.dispose();
+  });
+
+  it("reports the USDC mint from Config, and an uninitialized program honestly", async () => {
+    const { data } = await world();
+    expect(await data.getStatus()).toEqual({ rpc: "ok", initialized: true, usdcMint: MINT, paused: false });
+    data.dispose();
+    const empty = new FakeChain();
+    const bare = new ChainData(empty.client(createNoopSigner(ALICE)));
+    expect(await bare.getStatus()).toEqual({
+      rpc: "ok",
+      initialized: false,
+      usdcMint: "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
+      paused: false,
+    });
+    bare.dispose();
+  });
+
   it("maps a program error from simulation to the rulebook name", async () => {
     const { chain, data } = await world();
+    chain.tokenAccounts.add(await userTokenAccount(ALICE, MINT));
     chain.simulateErr = { InstructionError: [1, { Custom: 6012 }] };
     const pv = await data.preview(ALICE, { type: "Bid", p: 42n, i: 4082n, amount: 10_000_001n });
     expect(pv.simulation).toMatchObject({ ok: false, error: "BidTooLow" });

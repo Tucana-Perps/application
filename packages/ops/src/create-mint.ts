@@ -1,11 +1,10 @@
-// Demo USDC mint: a 6-decimal SPL Token mint whose mint authority is the faucet key.
+// Local-testing only: a 6-decimal SPL Token mint standing in for USDC on a localnet, where Circle's
+// devnet USDC does not exist (scripts/deploy/local-e2e.sh). NOT part of the devnet deploy: devnet
+// uses Circle's devnet USDC (4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU), see initialize.ts.
 //
-//   FAUCET_MINT_AUTHORITY_KEYPAIR=~/keys/priceland-devnet/faucet-mint-authority.json \
-//     scripts/deploy/create-mint.sh          # dry run: print the plan and simulate
-//   ... scripts/deploy/create-mint.sh --yes  # create it
+//   TEST_MINT_AUTHORITY_KEYPAIR=<throwaway keypair> scripts/deploy/create-mint.sh --cluster localnet [--yes]
 //
-// No freeze authority. The mint authority (and fee payer, unless --payer is given) is the faucet
-// key, which afterwards lives only in Vercel's server-side env (security doc 4.1).
+// No freeze authority.
 import { generateKeyPairSigner, none, type KeyPairSigner } from "@solana/kit";
 import { getCreateAccountInstruction } from "@solana-program/system";
 import { getInitializeMint2Instruction, getMintSize, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
@@ -15,9 +14,9 @@ import { connect, describeConnection, formatSol, getBalance, loadKeypairFile, si
 
 const HELP = `Usage: scripts/deploy/create-mint.sh [--mint-authority <keypair>] [--payer <keypair>] [--mint-keypair <keypair>] [--yes]
 
-Creates the demo USDC mint (decimals from rulebook/params usdc.decimals) with the faucet's mint
-authority. Without --yes it only prints the plan and simulates.
-  --mint-authority <path>  faucet mint authority keypair (env FAUCET_MINT_AUTHORITY_KEYPAIR)
+Local testing only (the devnet deploy uses Circle's devnet USDC). Creates a stand-in USDC mint
+(decimals from rulebook/params usdc.decimals). Without --yes it only prints the plan and simulates.
+  --mint-authority <path>  test mint authority keypair (env TEST_MINT_AUTHORITY_KEYPAIR)
   --payer <path>           fee payer (env DEPLOY_PAYER_KEYPAIR; default: the mint authority)
   --mint-keypair <path>    use this keypair as the mint address (default: a fresh one, used once
                            and discarded: the mint account needs no key after creation)
@@ -38,10 +37,13 @@ main(async () => {
   if (decimals !== 6) throw new Error(`rulebook/params usdc.decimals must be 6 (got ${decimals})`);
 
   const conn = await connect({ url: values.url, wsUrl: values["ws-url"], cluster: values.cluster });
+  if (conn.cluster === "devnet") {
+    throw new Error("create-mint is for local testing only: on devnet, initialize uses Circle's devnet USDC (no mint to create)");
+  }
   const authority = await loadKeypairFile(
-    values["mint-authority"] ?? process.env.FAUCET_MINT_AUTHORITY_KEYPAIR,
-    "faucet mint authority",
-    "FAUCET_MINT_AUTHORITY_KEYPAIR",
+    values["mint-authority"] ?? process.env.TEST_MINT_AUTHORITY_KEYPAIR,
+    "test mint authority",
+    "TEST_MINT_AUTHORITY_KEYPAIR",
   );
   const payerPath = values.payer ?? process.env.DEPLOY_PAYER_KEYPAIR;
   const payer: KeyPairSigner = payerPath ? await loadKeypairFile(payerPath, "fee payer", "DEPLOY_PAYER_KEYPAIR") : authority;
@@ -57,12 +59,12 @@ main(async () => {
   const rent = await conn.rpc.getMinimumBalanceForRentExemption(space).send();
   const balance = await getBalance(conn.rpc, payer.address);
 
-  section("Plan: create demo USDC mint");
+  section("Plan: create a local test USDC mint");
   kv([
     ["cluster", describeConnection(conn)],
     ["mint address", mintPath ? mint.address : `${mint.address} (fresh; a new one is generated on every run)`],
     ["decimals", decimals],
-    ["mint authority", `${authority.address} (faucet key)`],
+    ["mint authority", `${authority.address} (test key)`],
     ["freeze authority", "none"],
     ["fee payer", `${payer.address} (balance ${formatSol(balance)})`],
     ["rent", `${formatSol(rent)} for ${space} bytes`],
@@ -75,17 +77,12 @@ main(async () => {
     getCreateAccountInstruction({ payer, newAccount: mint, lamports: rent, space, programAddress: TOKEN_PROGRAM_ADDRESS }),
     getInitializeMint2Instruction({ mint: mint.address, decimals, mintAuthority: authority.address, freezeAuthority: none() }),
   ];
-  const result = await simulateAndMaybeSend(conn, { label: "create demo USDC mint", feePayer: payer, instructions, send });
+  const result = await simulateAndMaybeSend(conn, { label: "create test USDC mint", feePayer: payer, instructions, send });
   if (!result.sent) {
     console.log("\ndry run: nothing sent. Re-run with --yes to create the mint.");
     return;
   }
 
-  section("Done: set these");
-  console.log("Vercel (web app, Production and Preview):");
-  console.log(`  DEMO_USDC_MINT=${mint.address}`);
-  console.log(`  NEXT_PUBLIC_DEMO_USDC_MINT=${mint.address}`);
-  console.log("  FAUCET_MINT_AUTHORITY=<contents of the faucet mint authority keypair file; set it yourself, see docs/DEPLOY.md>");
-  console.log("Deploy env (for scripts/deploy/initialize.sh):");
-  console.log(`  export DEMO_USDC_MINT=${mint.address}`);
+  section("Done: for scripts/deploy/initialize.sh on this cluster");
+  console.log(`  USDC_MINT=${mint.address}`);
 });

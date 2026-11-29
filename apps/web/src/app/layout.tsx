@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Mono, IBM_Plex_Sans_Condensed } from "next/font/google";
 import { AppHeader, DevnetBanner } from "@/components/app-header";
+import { ChainStatusNotice } from "@/components/chain-status-notice";
 import { Providers } from "@/components/providers";
 import "./globals.css";
 
@@ -24,7 +25,10 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <Providers>
           <DevnetBanner />
           <AppHeader />
-          <main className="mx-auto w-full max-w-[1680px] px-4 py-4">{children}</main>
+          <main className="mx-auto w-full max-w-[1680px] px-4 py-4">
+            <ChainStatusNotice />
+            {children}
+          </main>
         </Providers>
       </body>
     </html>

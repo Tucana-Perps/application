@@ -4,9 +4,8 @@ import type { Period, Slot } from "@priceland/engine";
 import { ChevronLeft, ChevronRight, Crosshair, Lock, Mountain } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { band as bandOf, lower } from "@/lib/bands";
-import { formatClock, formatCountdown, formatHour, formatPrice, formatUsdcCompact } from "@/lib/format";
-import { who } from "@/lib/data/mock-data";
-import { useApp, useConfig, useNowSec, usePeriods, usePrice, useSlots } from "@/lib/hooks";
+import { formatClock, formatCountdown, formatHour, formatPrice, formatUsdcCompact, who } from "@/lib/format";
+import { useApp, useChainStatus, useConfig, useNowSec, usePeriods, usePrice, useSlots } from "@/lib/hooks";
 import { DEVNET_PARAMS } from "@/lib/params";
 import { periodOf, periodStart, slotPhase, type SlotPhase } from "@/lib/rules";
 import { cn } from "@/lib/utils";
@@ -49,6 +48,7 @@ export function LandGrid({ onSelectBand }: { onSelectBand?: (i: bigint) => void 
   const now = useNowSec();
   const price = usePrice();
   const { data: config } = useConfig();
+  const { data: status } = useChainStatus();
   const [offset, setOffset] = useState(0);
   const [pinnedCenter, setPinnedCenter] = useState<bigint | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -56,7 +56,8 @@ export function LandGrid({ onSelectBand }: { onSelectBand?: (i: bigint) => void 
   const pNow = now ? periodOf(P, now) : null;
   const liveBand = price.round ? bandOf(price.round.answer, P.bands) : (config?.lastObs?.band ?? null);
   const center = pinnedCenter ?? liveBand;
-  const athBand = config?.athBand ?? null;
+  // The frontier comes from Config.ath_band only: nothing is shown until the program is initialized.
+  const athBand = status?.initialized ? (config?.athBand ?? null) : null;
   const earningBand = config?.lastObs?.band ?? null;
 
   const range = pNow !== null ? { from: pNow + BigInt(offset), to: pNow + BigInt(offset + COLS - 1) } : null;

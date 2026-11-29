@@ -3,7 +3,7 @@
 - **Date:** 2026-11-28
 - **Status:** Approved 2026-11-28, including all five decisions in section 7
 - **Part of:** [architecture index](2026-11-28-priceland-architecture.md)
-- **Covers:** security for the engine, the on-chain program, secrets and keys, and the applications (web app, faucet, keeper). The program checks follow the Solana security checklist (the `solana-dev` skill's `security.md`) and are applied to PriceLand's actual accounts and instructions.
+- **Covers:** security for the engine, the on-chain program, secrets and keys, and the applications (web app, keeper). The program checks follow the Solana security checklist (the `solana-dev` skill's `security.md`) and are applied to PriceLand's actual accounts and instructions.
 
 ---
 
@@ -111,7 +111,7 @@ The engine is not trusted at runtime: the program re-checks everything. It is st
 ### 3.6 Admin powers (complete list)
 | Power | Limit |
 |---|---|
-| `admin_initialize(ath_band_seed)` | Once. Must be signed by the program's upgrade authority, so nobody can front-run initialization and become admin. Takes only the published ATH band seed (`InvalidBand` if it is `≥ bandCount`) and the demo USDC mint account; params, oracle feed and rulebook version are compile-time constants. Params, mint, oracle feed and `ath_band` seed can never be changed afterwards (`ath_band` only rises through checkpoints). |
+| `admin_initialize(ath_band_seed)` | Once. Must be signed by the program's upgrade authority, so nobody can front-run initialization and become admin. Takes only the published ATH band seed (`InvalidBand` if it is `≥ bandCount`) and the USDC mint account (Circle's devnet USDC); params, oracle feed and rulebook version are compile-time constants. Params, mint, oracle feed and `ath_band` seed can never be changed afterwards (`ath_band` only rises through checkpoints). |
 | `admin_withdraw_treasury` | Only up to the `treasury` ledger figure. Never bids, refunds, rent or the event pool. |
 | `admin_set_paused` (decision 3) | Pauses only bids, locks and checkpoints. `owner_claim_rent` and `user_withdraw_refund` always work, so funds can always leave. |
 | Program upgrade | Devnet: one key held offline by the project owner. Mainnet: Squads multisig (2 of 3) and verifiable builds. |
@@ -149,16 +149,14 @@ Events use `emit_cpi!`, so log truncation can't hide them. Nothing (UI, keeper, 
 | Program upgrade authority | Replace the program | Offline keypair (devnet); Squads multisig, hardware wallets (mainnet) | Full loss. Rotate by transferring authority. |
 | Admin key | Withdraw treasury, pause | Offline keypair; Squads on mainnet | Treasury loss; pause misuse (claims still work) |
 | Keeper key | Pay fees for checkpoints. No authority in the program. | Fly.io secret | Loss of its SOL only |
-| Demo USDC mint authority | Mint demo USDC | Vercel server-side env (faucet route only) | Unlimited demo USDC could flood auctions during judging. Rotate the mint authority, redeploy with a new mint. |
 | Helius API key | Use our RPC quota | Vercel env; browser use limited by Helius allowed-domains | Quota drained; fall back to public RPC |
-| Upstash token | Read and write faucet rate limits | Vercel server-side env | Faucet limits bypassed |
 | Vercel, Fly.io, GitHub tokens | Deploy | Each platform's secret store; GitHub Actions OIDC where possible | Malicious deploy of the web app |
 
 ### 4.2 Rules
 - **Nothing secret in the repo.** `.gitignore` covers `*.json` keypairs outside `rulebook/`, `.env*`, `target/deploy/*-keypair.json`.
 - **Scanning:** a `gitleaks` pre-commit hook, plus GitHub secret scanning with push protection.
 - **Separate keys per environment** (local, devnet, mainnet). Never reuse a devnet key on mainnet.
-- **Least privilege:** the keeper key has no program authority, and the mint authority is never sent to the browser.
+- **Least privilege:** the keeper key has no program authority, and we hold no mint authority at all (USDC is Circle's devnet mint). The web app has no server-side secrets.
 - **People and AI:** private keys and seed phrases are never pasted into chats, issues or AI tools. Claude doesn't read, generate or store key material. Signing happens in wallets or on the CLI on your machine.
 - **Rotation:** a short runbook per secret: how to rotate it and who does it. Rotate immediately on any suspected leak.
 
@@ -176,14 +174,13 @@ Events use `emit_cpi!`, so log truncation can't hide them. Nothing (UI, keeper, 
   - a strict Content Security Policy (scripts only from our domain; `connect-src` limited to our RPC and websocket hosts);
   - `frame-ancestors 'none'`;
   - HSTS.
-- **Framework patches:** stay on a patched Next.js and React release. Both had critical server-side issues in 2025, including the React Server Components remote-code-execution bug. Use no server actions beyond the faucet route.
+- **Framework patches:** stay on a patched Next.js and React release. Both had critical server-side issues in 2025, including the React Server Components remote-code-execution bug. Use no server actions or API routes: the app is client-side only.
 - **Wrong data from a malicious RPC** is caught at signing: the wallet's simulation runs against its own RPC.
 
-### 5.2 Faucet
-- Server-only mint authority. The route refuses to run unless the cluster is devnet.
-- Fixed amount per request. Rate limit per wallet and per IP (Upstash).
-- Cloudflare Turnstile challenge to stop scripted draining (decision 4).
-- Logs requests without storing IP addresses longer than the rate-limit window.
+### 5.2 Devnet funds (no in-app faucet)
+- There is no PriceLand faucet, mint authority or rate limiter. Players get Circle's devnet USDC (`4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`) from faucet.circle.com (Solana Devnet) and SOL from faucet.solana.com; the app only links to them.
+- `Config.usdc_mint` pins the mint; the app reads it from Config and never trusts a mint from the URL or the RPC beyond that.
+- A missing USDC associated token account is created in the player's own transaction with the idempotent ATA instruction (payer = the player), shown in the review dialog before signing.
 
 ### 5.3 Keeper
 - Holds only the fee-payer key. Simulates before sending. Has no inbound endpoints except a read-only `/health`.
@@ -201,7 +198,7 @@ Events use `emit_cpi!`, so log truncation can't hide them. Nothing (UI, keeper, 
 ---
 
 ## 6. Incident response
-1. **Detect:** keeper and faucet alerts, invariant monitors (a script compares escrow balance with the sum of liabilities every minute), player reports.
+1. **Detect:** keeper alerts, invariant monitors (a script compares escrow balance with the sum of liabilities every minute), player reports.
 2. **Contain:** pause bids, locks and checkpoints (if decision 3 is approved). Claims and refunds stay open. Rotate the affected secret.
 3. **Fix:** a patch with a new negative test, reviewed, then an upgrade through the upgrade authority.
 4. **Tell players:** a status note in the app and the project's social channels.
@@ -215,5 +212,5 @@ All five are now written into the technical architecture, engine, rulebook, tech
 1. **`Player` account plus explicit period opening, replacing `init_if_needed` and `Refund`** (section 3.2). Changes the technical architecture doc.
 2. **`max_cost` on `user_lock`** (section 3.5). Adds one argument; no rule change.
 3. **Pause switch** for bids, locks and checkpoints only, with claims and refunds always open (section 3.6). Time during a pause falls under the gap cap and goes to the event pool. This adds one line to the design spec (section 5.2).
-4. **Cloudflare Turnstile on the faucet** (section 5.2). One more free account.
+4. ~~Cloudflare Turnstile on the faucet~~ (section 5.2). Superseded 2026-11-29: the in-app faucet was removed in favour of Circle's devnet USDC.
 5. **Upgrade pnpm 9 → 10** for blocked install scripts and `minimumReleaseAge` (section 5.4).

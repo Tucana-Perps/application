@@ -31,7 +31,7 @@ GLIBC 2.39 meets Anchor 1.1's requirement, so the prebuilt binaries work here.
 | **Client codegen** | Codama: `@codama/nodes-from-anchor`, `@codama/renderers-js`, rendering `packages/client-solana` from the committed `idl.json` plus `idl-accounts.json` (the hand-created accounts Anchor leaves out of its IDL; technical architecture section 5). The client depends on `@solana/kit` 8.6.0. |
 | **Keeper** | `@solana/kit` 8.6.0, `@solana/program-client-core` 8.6.0, the generated client and the engine (workspace packages, bundled into `dist/main.js` with rolldown); `litesvm` for tests |
 | **Web app** | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, shadcn/ui on `radix-ui`, `@solana/kit` 8.6.0, `@solana/kit-plugin-wallet` 0.23 with `@solana/kit-plugin-rpc` and `@solana/kit-plugin-signer` (Wallet Standard: Phantom, Solflare, Backpack), `@solana/react` 8.6.0, `@solana-program/token`, TanStack Query, `lightweight-charts`, `@tanstack/react-virtual` if needed |
-| **Faucet protection** | `@upstash/ratelimit` and `@upstash/redis` (rate limit), Cloudflare Turnstile through `@marsidev/react-turnstile` (bot check) |
+| **Devnet funds** | None of our own: Circle's devnet USDC (`4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`) from faucet.circle.com, and devnet SOL from faucet.solana.com. The web app links to both. |
 | **Security tooling** | `gitleaks` (pre-commit), `cargo audit`, `pnpm audit`, Renovate; Trident (fuzzing, before mainnet) |
 | **E2E tests** | Playwright |
 | **HyperEVM, later** | Solidity 0.8.x, Foundry, viem, wagmi |
@@ -51,7 +51,7 @@ To save time, every common piece comes from an existing library. Only what is un
 | **Big grid** | `@tanstack/react-virtual` (only if needed) | The land grid itself. No library fits a price × time land map, so it stays custom. |
 | **Animations** | `motion` (Framer Motion): rent counter, new-bid flash, lock effect | Which moments get animated |
 | **Number formatting** | `Intl.NumberFormat` | Shared format helpers for USDC, BTC price and percentages |
-| **Faucet protection** | `@upstash/ratelimit`, Turnstile React widget | The faucet API route |
+| **Devnet USDC and SOL** | Circle's devnet USDC and its faucet (faucet.circle.com, Solana Devnet); the Solana devnet faucet | Two links in the app, and an idempotent associated-token-account create prepended to a player's first transaction |
 | **Explorer links** | Solana Explorer / Solscan URLs with `?cluster=devnet` | Link helper |
 | **Chainlink read on-chain** | The account layout of `chainlink_solana`'s `read_feed_v2` (the crate itself is incompatible with Anchor 1.x); Chainlink's `solana-starter-kit` as the example | The checkpoint adapter, including a by-hand decoder tested against a real devnet snapshot |
 | **Token handling on-chain** | `anchor-spl` (`transfer_checked`, token accounts) | Nothing extra |
@@ -64,11 +64,10 @@ To save time, every common piece comes from an existing library. Only what is un
 
 | Service | Used for | Plan | Account needed |
 |---|---|---|---|
-| Vercel | Web app and faucet API | Free | Yes |
+| Vercel | Web app (static and client-side; no API routes or server secrets) | Free | Yes |
 | Fly.io (confirmed 2026-11-28) | Keeper: one always-on machine. Vercel can't run it, because its functions time out and its scheduled jobs run at most once a minute. | Pay as you go, about $2–5/month for the smallest machine. There is no free tier for new accounts. | Yes |
 | Helius | Devnet RPC and websockets. The public devnet RPC is the fallback. | Free | Yes |
-| Upstash | Faucet rate limit per wallet and per IP | Free | Yes |
-| Cloudflare Turnstile | Bot check on the faucet | Free | Yes |
+| Circle devnet faucet | Devnet USDC for players (faucet.circle.com, select Solana Devnet) | Free, no account | No |
 | GitHub + Actions | Repo and CI | Free | Yes (you likely have it) |
 | Chainlink | BTC/USD devnet feed | Free, no account | No |
 
@@ -83,4 +82,4 @@ To save time, every common piece comes from an existing library. Only what is un
 ## 5. Decisions (approved 2026-11-28)
 
 1. **Anchor 1.1** for the program, not Pinocchio.
-2. **Hosting and services:** Vercel, Fly.io (low-cost, confirmed 2026-11-28), and the free tiers of Helius and Upstash.
+2. **Hosting and services:** Vercel, Fly.io (low-cost, confirmed 2026-11-28), and the free tier of Helius. (Upstash and Turnstile were dropped with the in-app faucet: players use Circle's devnet USDC.)

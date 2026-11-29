@@ -37,7 +37,7 @@ function Row({ k, children }: { k: string; children: React.ReactNode }) {
 
 /**
  * Security doc 5.1: every transaction is built in the app, simulated, then shown before signing:
- * action, slot, amount, maximum cost, fee payer, cluster. Mock mode applies it locally instead.
+ * action, slot, amount, maximum cost, fee payer, cluster.
  */
 export function TxReviewDialog({ action, onClose }: { action: UserAction | null; onClose: () => void }) {
   const { data, account } = useApp();
@@ -65,7 +65,7 @@ export function TxReviewDialog({ action, onClose }: { action: UserAction | null;
       const r = await data.execute(preview);
       await queryClient.invalidateQueries({ queryKey: ["pl"] });
       toast.success(`${ACTION_LABEL[preview.action.type]}: done`, {
-        description: r.mode === "mock" ? "Applied locally (mock mode)." : "Confirmed on devnet.",
+        description: "Confirmed on devnet.",
         action: r.signature ? { label: "Explorer", onClick: () => window.open(explorerTxUrl(r.signature!), "_blank", "noopener") } : undefined,
       });
       onClose();
@@ -85,9 +85,7 @@ export function TxReviewDialog({ action, onClose }: { action: UserAction | null;
         <DialogHeader>
           <DialogTitle>Review {action ? ACTION_LABEL[action.type].toLowerCase() : ""}</DialogTitle>
           <DialogDescription>
-            {data.kind === "mock"
-              ? "Mock mode: this is simulated against the local game. Nothing is signed or sent."
-              : "Simulated against devnet. Check it, then sign in your wallet."}
+            Simulated against devnet. Check it, then sign in your wallet.
           </DialogDescription>
         </DialogHeader>
 
@@ -107,7 +105,7 @@ export function TxReviewDialog({ action, onClose }: { action: UserAction | null;
             <Row k="Instructions">{preview.instructions.join(" + ")}</Row>
             <Row k="Fee payer">{shortAddress(preview.feePayer, 6, 6)}</Row>
             <Row k="Cluster">{preview.cluster}</Row>
-            <Row k="Program">{preview.programId ? shortAddress(preview.programId, 6, 6) : "mock (none)"}</Row>
+            <Row k="Program">{preview.programId ? shortAddress(preview.programId, 6, 6) : "unknown"}</Row>
           </div>
         )}
 
@@ -134,7 +132,7 @@ export function TxReviewDialog({ action, onClose }: { action: UserAction | null;
           </Button>
           <Button disabled={!sim?.ok || sending} onClick={confirm}>
             {sending && <Loader2 className="animate-spin" />}
-            {data.kind === "mock" ? "Apply (simulated)" : "Sign & send"}
+            Sign & send
           </Button>
         </DialogFooter>
       </DialogContent>

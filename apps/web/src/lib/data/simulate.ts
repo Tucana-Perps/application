@@ -1,4 +1,4 @@
-// Build-and-simulate for chain mode (security doc 5.1: simulate, show, then sign).
+// Build-and-simulate (security doc 5.1: simulate, show, then sign).
 // Program-independent: it works on any instruction list (ChainData passes the generated builders' output).
 
 import {
@@ -14,10 +14,10 @@ import type { SimulationResult } from "./types";
 /** Anchor framework errors a player can hit (account checks that run before the rulebook checks). */
 const ANCHOR_ERRORS: Record<number, [string, string]> = {
   2006: ["ConstraintSeeds", "An account does not match its expected address. Refresh and try again."],
-  2014: ["ConstraintTokenMint", "That token account is not for the PriceLand demo USDC mint."],
+  2014: ["ConstraintTokenMint", "That token account is not for the PriceLand USDC mint."],
   2015: ["ConstraintTokenOwner", "That token account does not belong to your wallet."],
   3005: ["AccountNotEnoughKeys", "The slot changed hands while you were reviewing. Refresh and try again."],
-  3012: ["AccountNotInitialized", "Your wallet has no demo USDC token account yet. Use the faucet first."],
+  3012: ["AccountNotInitialized", "Your wallet has no USDC token account yet. Get devnet USDC from faucet.circle.com (Solana Devnet)."],
 };
 
 /** Maps a simulateTransaction `err` to a rulebook error name when it is a program custom error. */
