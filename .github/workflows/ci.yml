@@ -145,6 +145,22 @@ jobs:
       - name: Install (frozen lockfile)
         run: pnpm install --frozen-lockfile
 
+      # The client is generated from the committed idl.json and idl-accounts.json, so this needs
+      # only Node (no Solana toolchain). It fails when src/generated was edited by hand or not
+      # regenerated after the IDL changed (e.g. after `anchor keys sync` changed the program id).
+      - name: Generated Solana client drift (packages/client-solana)
+        if: hashFiles('packages/client-solana/idl.json') != ''
+        run: |
+          pnpm --filter @priceland/client-solana gen
+          drift=$(git status --porcelain -- packages/client-solana)
+          if [ -n "$drift" ]; then
+            echo "$drift"
+            git --no-pager diff --stat -- packages/client-solana
+            echo "::error file=packages/client-solana/idl.json::packages/client-solana/src/generated is out of date. Run 'anchor build' then 'pnpm --filter @priceland/client-solana gen' and commit the result."
+            exit 1
+          fi
+          echo "packages/client-solana/src/generated matches idl.json."
+
       - name: Typecheck
         run: pnpm -r run --if-present typecheck
 
