@@ -1,0 +1,38 @@
+# Fly.io app for the PriceLand keeper: one always-on machine.
+# Deploy from the repository root (see services/keeper/README.md):
+#   fly deploy . --config services/keeper/fly.toml \
+#     --dockerfile services/keeper/Dockerfile --ignorefile services/keeper/Dockerfile.dockerignore --ha=false
+
+app = "priceland-keeper" # change to your own app name
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile"
+  ignorefile = "Dockerfile.dockerignore"
+
+[env]
+  MODE = "dry-run" # switch to "send" once the program client exists and secrets are set
+  HEALTH_PORT = "8080"
+  LOG_LEVEL = "info"
+  # RPC_URL, WS_URL, KEEPER_KEYPAIR and PRICELAND_PROGRAM_ID come from `fly secrets set`.
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = false
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    grace_period = "30s"
+    interval = "30s"
+    timeout = "5s"
+    method = "GET"
+    path = "/health"
+
+[[restart]]
+  policy = "always"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

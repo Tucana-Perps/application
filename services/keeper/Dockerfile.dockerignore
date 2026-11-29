@@ -1,0 +1,17 @@
+# Build-context ignore file for services/keeper/Dockerfile (BuildKit picks up <Dockerfile>.dockerignore;
+# fly.toml points at it with `ignorefile`). Keeps secrets and build output out of the context.
+.git
+**/node_modules
+**/dist
+**/.next
+**/.turbo
+**/coverage
+target
+test-ledger
+.anchor
+**/.env
+**/.env.*
+!**/.env.example
+**/*keypair*.json
+**/id.json
+**/*.pem
