@@ -1,0 +1,30 @@
+{
+  "name": "@priceland/client-solana",
+  "version": "0.1.0",
+  "description": "Codama-generated TypeScript client for the priceland Solana program (generated, do not edit src/generated)",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "gen:accounts": "bash scripts/export-accounts.sh",
+    "gen": "node scripts/generate.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "peerDependencies": {
+    "@solana/kit": "8.6.0"
+  },
+  "devDependencies": {
+    "@codama/nodes-from-anchor": "^1.5.6",
+    "@codama/renderers-js": "^2.9.1",
+    "@solana/kit": "8.6.0",
+    "codama": "^1.11.0",
+    "typescript": "5.9.3"
+  },
+  "dependencies": {
+    "@solana/program-client-core": "8.6.0"
+  }
+}

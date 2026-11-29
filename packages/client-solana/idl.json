@@ -1,0 +1,1820 @@
+{
+  "address": "4x3oXdLeCbuWzPXBZa884P1XsmgcxXeceVA38hyw955D",
+  "metadata": {
+    "name": "priceland",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "PriceLand on-chain program (Solana, Anchor)"
+  },
+  "instructions": [
+    {
+      "name": "admin_initialize",
+      "docs": [
+        "Once. Copies the compile-time params, pins the USDC mint and oracle feed, seeds `ath_band`",
+        "and creates the escrow token account. The signer must be the upgrade authority."
+      ],
+      "discriminator": [
+        231,
+        170,
+        149,
+        43,
+        131,
+        117,
+        86,
+        5
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "docs": [
+            "Must be the program's upgrade authority, so nobody can front-run initialization."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "escrow",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  101,
+                  115,
+                  99,
+                  114,
+                  111,
+                  119
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_mint",
+          "docs": [
+            "Demo USDC mint, pinned in Config forever."
+          ]
+        },
+        {
+          "name": "program",
+          "address": "4x3oXdLeCbuWzPXBZa884P1XsmgcxXeceVA38hyw955D"
+        },
+        {
+          "name": "program_data"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "ath_band_seed",
+          "type": "u16"
+        }
+      ]
+    },
+    {
+      "name": "admin_set_paused",
+      "docs": [
+        "Pauses or resumes bids, locks and checkpoints."
+      ],
+      "discriminator": [
+        227,
+        123,
+        24,
+        239,
+        31,
+        134,
+        65,
+        247
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": [
+        {
+          "name": "paused",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "name": "admin_withdraw_treasury",
+      "docs": [
+        "Withdraws up to the treasury ledger figure to the admin."
+      ],
+      "discriminator": [
+        55,
+        204,
+        59,
+        156,
+        246,
+        205,
+        153,
+        16
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "admin_token",
+          "writable": true
+        },
+        {
+          "name": "escrow",
+          "writable": true
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "owner_claim_rent",
+      "docs": [
+        "Pays the slot winner's rent for period `p` (settling the period first if needed)."
+      ],
+      "discriminator": [
+        147,
+        24,
+        99,
+        66,
+        238,
+        73,
+        157,
+        247
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "period",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  101,
+                  114,
+                  105,
+                  111,
+                  100
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "p"
+              }
+            ]
+          }
+        },
+        {
+          "name": "slot",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  108,
+                  111,
+                  116
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "p"
+              },
+              {
+                "kind": "arg",
+                "path": "i"
+              }
+            ]
+          }
+        },
+        {
+          "name": "owner_token",
+          "docs": [
+            "Receives the rent; any account of the pinned mint the owner chooses."
+          ],
+          "writable": true
+        },
+        {
+          "name": "escrow",
+          "writable": true
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": [
+        {
+          "name": "p",
+          "type": "u32"
+        },
+        {
+          "name": "i",
+          "type": "u16"
+        }
+      ]
+    },
+    {
+      "name": "public_checkpoint",
+      "docs": [
+        "Reads the Chainlink feed and credits the interval since the last checkpoint."
+      ],
+      "discriminator": [
+        255,
+        43,
+        54,
+        141,
+        24,
+        78,
+        121,
+        22
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "oracle_feed",
+          "docs": [
+            "Chainlink store program, layout, decimals, answer)."
+          ]
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "public_open_period",
+      "docs": [
+        "Creates `Period[p]` inside its open window. Anyone may call it."
+      ],
+      "discriminator": [
+        176,
+        103,
+        224,
+        138,
+        123,
+        84,
+        20,
+        138
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "period",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  101,
+                  114,
+                  105,
+                  111,
+                  100
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "p"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "p",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "public_sweep_period",
+      "docs": [
+        "Moves a fully claimed period's rounding dust to the event pool."
+      ],
+      "discriminator": [
+        167,
+        48,
+        14,
+        165,
+        61,
+        140,
+        66,
+        243
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "period",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  101,
+                  114,
+                  105,
+                  111,
+                  100
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "p"
+              }
+            ]
+          }
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": [
+        {
+          "name": "p",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "user_bid",
+      "docs": [
+        "Bids `amount` on slot `(p, i)`. Never charges more than `amount`."
+      ],
+      "discriminator": [
+        44,
+        66,
+        246,
+        150,
+        214,
+        222,
+        226,
+        232
+      ],
+      "accounts": [
+        {
+          "name": "bidder",
+          "docs": [
+            "Bidder; pays the slot's rent on a first bid."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "player",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  108,
+                  97,
+                  121,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "bidder"
+              }
+            ]
+          }
+        },
+        {
+          "name": "period",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  101,
+                  114,
+                  105,
+                  111,
+                  100
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "p"
+              }
+            ]
+          }
+        },
+        {
+          "name": "slot",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  108,
+                  111,
+                  116
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "p"
+              },
+              {
+                "kind": "arg",
+                "path": "i"
+              }
+            ]
+          }
+        },
+        {
+          "name": "prev_player",
+          "docs": [
+            "handler against `slot.top_bidder`. Omit for a first bid or when raising your own bid."
+          ],
+          "writable": true,
+          "optional": true
+        },
+        {
+          "name": "bidder_token",
+          "writable": true
+        },
+        {
+          "name": "escrow",
+          "writable": true
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": [
+        {
+          "name": "p",
+          "type": "u32"
+        },
+        {
+          "name": "i",
+          "type": "u16"
+        },
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "user_lock",
+      "docs": [
+        "Locks slot `(p, i)` at `L = 1.2 x top` plus a 5% fee; fails if `L + F > max_cost`."
+      ],
+      "discriminator": [
+        66,
+        17,
+        214,
+        126,
+        235,
+        133,
+        82,
+        114
+      ],
+      "accounts": [
+        {
+          "name": "locker",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "player",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  108,
+                  97,
+                  121,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "locker"
+              }
+            ]
+          }
+        },
+        {
+          "name": "period",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  101,
+                  114,
+                  105,
+                  111,
+                  100
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "p"
+              }
+            ]
+          }
+        },
+        {
+          "name": "slot",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  108,
+                  111,
+                  116
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "p"
+              },
+              {
+                "kind": "arg",
+                "path": "i"
+              }
+            ]
+          }
+        },
+        {
+          "name": "prev_player",
+          "docs": [
+            "`slot.top_bidder`. Omit when the locker is the current top bidder."
+          ],
+          "writable": true,
+          "optional": true
+        },
+        {
+          "name": "locker_token",
+          "writable": true
+        },
+        {
+          "name": "escrow",
+          "writable": true
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": [
+        {
+          "name": "p",
+          "type": "u32"
+        },
+        {
+          "name": "i",
+          "type": "u16"
+        },
+        {
+          "name": "max_cost",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "user_register",
+      "docs": [
+        "Creates the caller's Player account (refund balance)."
+      ],
+      "discriminator": [
+        6,
+        109,
+        51,
+        188,
+        108,
+        62,
+        40,
+        221
+      ],
+      "accounts": [
+        {
+          "name": "user",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "player",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  108,
+                  97,
+                  121,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "user"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "user_withdraw_refund",
+      "docs": [
+        "Pays out the caller's whole refund balance."
+      ],
+      "discriminator": [
+        38,
+        60,
+        206,
+        181,
+        156,
+        207,
+        222,
+        46
+      ],
+      "accounts": [
+        {
+          "name": "user",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "player",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  108,
+                  97,
+                  121,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "user"
+              }
+            ]
+          }
+        },
+        {
+          "name": "user_token",
+          "docs": [
+            "Receives the refund; any account of the pinned mint the user chooses."
+          ],
+          "writable": true
+        },
+        {
+          "name": "escrow",
+          "writable": true
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": []
+    }
+  ],
+  "accounts": [
+    {
+      "name": "Config",
+      "discriminator": [
+        155,
+        12,
+        170,
+        224,
+        30,
+        250,
+        204,
+        130
+      ]
+    }
+  ],
+  "events": [
+    {
+      "name": "BandsUnlocked",
+      "discriminator": [
+        201,
+        7,
+        33,
+        36,
+        166,
+        142,
+        240,
+        225
+      ]
+    },
+    {
+      "name": "BidPlaced",
+      "discriminator": [
+        135,
+        53,
+        176,
+        83,
+        193,
+        69,
+        108,
+        61
+      ]
+    },
+    {
+      "name": "Checkpointed",
+      "discriminator": [
+        98,
+        75,
+        60,
+        154,
+        157,
+        193,
+        32,
+        209
+      ]
+    },
+    {
+      "name": "Locked",
+      "discriminator": [
+        188,
+        53,
+        118,
+        62,
+        64,
+        12,
+        198,
+        84
+      ]
+    },
+    {
+      "name": "PausedSet",
+      "discriminator": [
+        171,
+        125,
+        127,
+        156,
+        233,
+        81,
+        68,
+        66
+      ]
+    },
+    {
+      "name": "PeriodSettled",
+      "discriminator": [
+        118,
+        192,
+        157,
+        191,
+        128,
+        119,
+        137,
+        36
+      ]
+    },
+    {
+      "name": "PeriodSwept",
+      "discriminator": [
+        104,
+        164,
+        228,
+        5,
+        117,
+        190,
+        6,
+        194
+      ]
+    },
+    {
+      "name": "RefundWithdrawn",
+      "discriminator": [
+        51,
+        49,
+        35,
+        233,
+        115,
+        199,
+        172,
+        251
+      ]
+    },
+    {
+      "name": "RentClaimed",
+      "discriminator": [
+        33,
+        17,
+        4,
+        121,
+        228,
+        7,
+        100,
+        136
+      ]
+    },
+    {
+      "name": "TreasuryWithdrawn",
+      "discriminator": [
+        143,
+        181,
+        157,
+        169,
+        87,
+        155,
+        170,
+        46
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "AlreadyInitialized",
+      "msg": "Config already initialized"
+    },
+    {
+      "code": 6001,
+      "name": "Unauthorized",
+      "msg": "Caller is not the admin"
+    },
+    {
+      "code": 6002,
+      "name": "Paused",
+      "msg": "Bids, locks and checkpoints are paused"
+    },
+    {
+      "code": 6003,
+      "name": "AlreadyRegistered",
+      "msg": "Player account already exists"
+    },
+    {
+      "code": 6004,
+      "name": "NotRegistered",
+      "msg": "Player account does not exist"
+    },
+    {
+      "code": 6005,
+      "name": "PeriodAlreadyOpen",
+      "msg": "Period already open"
+    },
+    {
+      "code": 6006,
+      "name": "PeriodNotOpen",
+      "msg": "Period not open"
+    },
+    {
+      "code": 6007,
+      "name": "OutsideOpenWindow",
+      "msg": "Too early to open or bid on this period"
+    },
+    {
+      "code": 6008,
+      "name": "InvalidBand",
+      "msg": "Band index out of range"
+    },
+    {
+      "code": 6009,
+      "name": "AuctionClosed",
+      "msg": "Auction for this slot has ended (now >= slot start)"
+    },
+    {
+      "code": 6010,
+      "name": "SlotLocked",
+      "msg": "Slot auction was locked"
+    },
+    {
+      "code": 6011,
+      "name": "BelowMinBid",
+      "msg": "First bid below minimum bid"
+    },
+    {
+      "code": 6012,
+      "name": "BidTooLow",
+      "msg": "Bid below the minimum raise"
+    },
+    {
+      "code": 6013,
+      "name": "InsufficientFunds",
+      "msg": "Wallet balance too low"
+    },
+    {
+      "code": 6014,
+      "name": "NotInLockWindow",
+      "msg": "Lock only allowed in the last lockWindowSecs before slot start"
+    },
+    {
+      "code": 6015,
+      "name": "NoTopBid",
+      "msg": "Slot has no top bid"
+    },
+    {
+      "code": 6016,
+      "name": "LockCostExceedsMax",
+      "msg": "Lock bid plus fee exceeds maxCost"
+    },
+    {
+      "code": 6017,
+      "name": "OracleWrongAccount",
+      "msg": "Oracle account is not the configured feed"
+    },
+    {
+      "code": 6018,
+      "name": "OracleWrongOwner",
+      "msg": "Oracle account not owned by the oracle program"
+    },
+    {
+      "code": 6019,
+      "name": "OracleBadDecimals",
+      "msg": "Oracle decimals are not 8"
+    },
+    {
+      "code": 6020,
+      "name": "OracleBadAnswer",
+      "msg": "Oracle answer is zero or negative"
+    },
+    {
+      "code": 6021,
+      "name": "OracleStale",
+      "msg": "Oracle observation too old or in the future"
+    },
+    {
+      "code": 6022,
+      "name": "OracleNotNewer",
+      "msg": "Oracle observation not newer than last checkpoint"
+    },
+    {
+      "code": 6023,
+      "name": "PriceOutOfRange",
+      "msg": "Price outside the band range"
+    },
+    {
+      "code": 6024,
+      "name": "PeriodNotCovered",
+      "msg": "No checkpoint yet at or after the period end"
+    },
+    {
+      "code": 6025,
+      "name": "NotWinner",
+      "msg": "Caller is not the slot winner"
+    },
+    {
+      "code": 6026,
+      "name": "AlreadyClaimed",
+      "msg": "Rent already claimed for this slot"
+    },
+    {
+      "code": 6027,
+      "name": "NothingToRefund",
+      "msg": "Refund balance is zero"
+    },
+    {
+      "code": 6028,
+      "name": "AlreadySwept",
+      "msg": "Period already swept"
+    },
+    {
+      "code": 6029,
+      "name": "SweepNotAllowed",
+      "msg": "Not every owned slot of the period has claimed"
+    },
+    {
+      "code": 6030,
+      "name": "InsufficientTreasury",
+      "msg": "Amount exceeds the treasury balance"
+    },
+    {
+      "code": 6031,
+      "name": "MathOverflow",
+      "msg": "Value does not fit u64"
+    }
+  ],
+  "types": [
+    {
+      "name": "BandParams",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "p0",
+            "type": "u64"
+          },
+          {
+            "name": "r",
+            "type": "u64"
+          },
+          {
+            "name": "scale",
+            "type": "u64"
+          },
+          {
+            "name": "band_count",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "BandsUnlocked",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "from_band",
+            "type": "u16"
+          },
+          {
+            "name": "to_band",
+            "type": "u16"
+          }
+        ]
+      }
+    },
+    {
+      "name": "BidPlaced",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "user",
+            "type": "pubkey"
+          },
+          {
+            "name": "p",
+            "type": "u32"
+          },
+          {
+            "name": "i",
+            "type": "u16"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "refunded",
+            "docs": [
+              "Previous top bidder credited with a refund, if any."
+            ],
+            "type": {
+              "option": "pubkey"
+            }
+          },
+          {
+            "name": "refund_amount",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "BidderDiscount",
+      "docs": [
+        "Discount on the minimum raise by the number of distinct bidders before the bid.",
+        "`count` is the minimum bidder count at which `bps` applies."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "count",
+            "type": "u64"
+          },
+          {
+            "name": "bps",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Checkpointed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "price",
+            "type": "u64"
+          },
+          {
+            "name": "time",
+            "type": "i64"
+          },
+          {
+            "name": "band",
+            "type": "u16"
+          },
+          {
+            "name": "credited",
+            "docs": [
+              "Seconds of the interval that fell under the gap cap (`min(gap, max_gap_secs)`)."
+            ],
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Config",
+      "docs": [
+        "PDA `[\"config\"]`."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "admin",
+            "type": "pubkey"
+          },
+          {
+            "name": "usdc_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "oracle_feed",
+            "type": "pubkey"
+          },
+          {
+            "name": "escrow",
+            "type": "pubkey"
+          },
+          {
+            "name": "params",
+            "type": {
+              "defined": {
+                "name": "Params"
+              }
+            }
+          },
+          {
+            "name": "rulebook_version",
+            "type": "string"
+          },
+          {
+            "name": "ath_band",
+            "type": "u16"
+          },
+          {
+            "name": "last_obs",
+            "type": {
+              "option": {
+                "defined": {
+                  "name": "LastObs"
+                }
+              }
+            }
+          },
+          {
+            "name": "ledger",
+            "type": {
+              "defined": {
+                "name": "Ledger"
+              }
+            }
+          },
+          {
+            "name": "paused",
+            "type": "bool"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "escrow_bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "DistanceDiscount",
+      "docs": [
+        "Discount on the minimum raise by band distance from `last_obs.band`, checked in order."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "max_distance",
+            "type": "u64"
+          },
+          {
+            "name": "bps",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "LastObs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "time",
+            "docs": [
+              "Oracle round time, Unix seconds."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "price",
+            "docs": [
+              "Price in 1e-8 USD."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "band",
+            "type": "u16"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Ledger",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "treasury",
+            "type": "u64"
+          },
+          {
+            "name": "event_pool",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Locked",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "user",
+            "type": "pubkey"
+          },
+          {
+            "name": "p",
+            "type": "u32"
+          },
+          {
+            "name": "i",
+            "type": "u16"
+          },
+          {
+            "name": "lock_bid",
+            "type": "u64"
+          },
+          {
+            "name": "fee",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Params",
+      "docs": [
+        "Rule parameters. Compile-time constants (see `constants::PARAMS`), copied into `Config` at",
+        "initialization so clients can read them; no instruction can change them."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "genesis",
+            "type": "i64"
+          },
+          {
+            "name": "period_len",
+            "type": "u64"
+          },
+          {
+            "name": "open_ahead_periods",
+            "type": "u64"
+          },
+          {
+            "name": "lock_window_secs",
+            "type": "u64"
+          },
+          {
+            "name": "min_bid",
+            "type": "u64"
+          },
+          {
+            "name": "raise",
+            "type": {
+              "defined": {
+                "name": "RaiseParams"
+              }
+            }
+          },
+          {
+            "name": "lock_multiplier_bps",
+            "type": "u64"
+          },
+          {
+            "name": "lock_fee_bps",
+            "type": "u64"
+          },
+          {
+            "name": "take_bps",
+            "type": "u64"
+          },
+          {
+            "name": "max_gap_secs",
+            "type": "u64"
+          },
+          {
+            "name": "max_staleness_secs",
+            "type": "u64"
+          },
+          {
+            "name": "sweep_delay_secs",
+            "type": "u64"
+          },
+          {
+            "name": "bands",
+            "type": {
+              "defined": {
+                "name": "BandParams"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "PausedSet",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "paused",
+            "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PeriodSettled",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "p",
+            "type": "u32"
+          },
+          {
+            "name": "take",
+            "type": "u64"
+          },
+          {
+            "name": "pool",
+            "type": "u64"
+          },
+          {
+            "name": "entitlement",
+            "type": "u64"
+          },
+          {
+            "name": "event_share",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PeriodSwept",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "p",
+            "type": "u32"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RaiseParams",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "max_raise_bps",
+            "type": "u64"
+          },
+          {
+            "name": "bidder_discount_bps",
+            "type": {
+              "array": [
+                {
+                  "defined": {
+                    "name": "BidderDiscount"
+                  }
+                },
+                2
+              ]
+            }
+          },
+          {
+            "name": "distance_discount_bps",
+            "type": {
+              "array": [
+                {
+                  "defined": {
+                    "name": "DistanceDiscount"
+                  }
+                },
+                2
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "RefundWithdrawn",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "user",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RentClaimed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "user",
+            "type": "pubkey"
+          },
+          {
+            "name": "p",
+            "type": "u32"
+          },
+          {
+            "name": "i",
+            "type": "u16"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "TreasuryWithdrawn",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "amount",
+            "type": "u64"
+          }
+        ]
+      }
+    }
+  ]
+}

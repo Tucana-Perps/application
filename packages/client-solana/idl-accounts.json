@@ -1,0 +1,201 @@
+[
+  {
+    "account": {
+      "discriminator": [
+        238,
+        24,
+        19,
+        43,
+        114,
+        210,
+        252,
+        212
+      ],
+      "name": "priceland::state::Period"
+    },
+    "type": {
+      "docs": [
+        "PDA `[\"period\", p as u32 LE]`. Created by `public_open_period`."
+      ],
+      "name": "priceland::state::Period",
+      "type": {
+        "fields": [
+          {
+            "name": "p",
+            "type": "u32"
+          },
+          {
+            "name": "sum_top",
+            "type": "u64"
+          },
+          {
+            "name": "owned_secs",
+            "type": "u64"
+          },
+          {
+            "name": "unowned_secs",
+            "type": "u64"
+          },
+          {
+            "name": "bid_slot_count",
+            "type": "u64"
+          },
+          {
+            "name": "claimed_count",
+            "type": "u64"
+          },
+          {
+            "name": "claimed_total",
+            "type": "u64"
+          },
+          {
+            "name": "settled",
+            "type": "bool"
+          },
+          {
+            "docs": [
+              "Set at settlement."
+            ],
+            "name": "pool",
+            "type": "u64"
+          },
+          {
+            "docs": [
+              "Set at settlement."
+            ],
+            "name": "entitlement",
+            "type": "u64"
+          },
+          {
+            "name": "swept",
+            "type": "bool"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ],
+        "kind": "struct"
+      }
+    }
+  },
+  {
+    "account": {
+      "discriminator": [
+        140,
+        54,
+        3,
+        187,
+        53,
+        189,
+        250,
+        230
+      ],
+      "name": "priceland::state::Slot"
+    },
+    "type": {
+      "docs": [
+        "PDA `[\"slot\", p as u32 LE, i as u16 LE]`. Created by the first bid on the slot, so an",
+        "existing slot always has a top bid."
+      ],
+      "name": "priceland::state::Slot",
+      "type": {
+        "fields": [
+          {
+            "name": "p",
+            "type": "u32"
+          },
+          {
+            "name": "i",
+            "type": "u16"
+          },
+          {
+            "name": "top_bidder",
+            "type": "pubkey"
+          },
+          {
+            "name": "top_bid",
+            "type": "u64"
+          },
+          {
+            "docs": [
+              "First three distinct bidders; only the first `bidder_count` entries are meaningful."
+            ],
+            "name": "bidders",
+            "type": {
+              "array": [
+                "pubkey",
+                3
+              ]
+            }
+          },
+          {
+            "docs": [
+              "Capped at 3."
+            ],
+            "name": "bidder_count",
+            "type": "u8"
+          },
+          {
+            "name": "locked",
+            "type": "bool"
+          },
+          {
+            "name": "secs",
+            "type": "u64"
+          },
+          {
+            "name": "claimed",
+            "type": "bool"
+          },
+          {
+            "docs": [
+              "Paid the slot's rent at the first bid."
+            ],
+            "name": "rent_payer",
+            "type": "pubkey"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ],
+        "kind": "struct"
+      }
+    }
+  },
+  {
+    "account": {
+      "discriminator": [
+        205,
+        222,
+        112,
+        7,
+        165,
+        155,
+        206,
+        218
+      ],
+      "name": "priceland::state::Player"
+    },
+    "type": {
+      "docs": [
+        "PDA `[\"player\", user]`. Created once by `user_register`."
+      ],
+      "name": "priceland::state::Player",
+      "type": {
+        "fields": [
+          {
+            "name": "refund_amount",
+            "type": "u64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ],
+        "kind": "struct"
+      }
+    }
+  }
+]
