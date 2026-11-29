@@ -1,0 +1,189 @@
+{
+  "name": "inline params with overrides (runner self-test)",
+  "params": {
+    "rulebook": "1.0.0",
+    "deployment": "solana-devnet",
+    "genesis": "1795824000",
+    "periodLen": "3600",
+    "openAheadPeriods": "24",
+    "lockWindowSecs": "600",
+    "minBid": "1000000",
+    "raise": {
+      "maxRaiseBps": "1000",
+      "bidderDiscountBps": {
+        "2": "125",
+        "3": "250"
+      },
+      "distanceDiscountBps": [
+        {
+          "maxDistance": "10",
+          "bps": "250"
+        },
+        {
+          "maxDistance": "50",
+          "bps": "125"
+        }
+      ]
+    },
+    "lockMultiplierBps": "12000",
+    "lockFeeBps": "500",
+    "takeBps": "1000",
+    "maxGapSecs": "60",
+    "maxStalenessSecs": "30",
+    "sweepDelaySecs": "604800",
+    "bands": {
+      "p0": "100000000000",
+      "r": "1001000000000000000",
+      "scale": "1000000000000000000",
+      "bandCount": "9216"
+    },
+    "oracle": {
+      "kind": "chainlink-solana",
+      "feed": "6PxBx93S8x3tno1TsFZwT5VqP8drrRCbCXygEXYNkFJe",
+      "program": "HEvSKofvBgfaexv23kMabbYqxasxU3mQ4ibBMEmJWHny",
+      "decimals": 8
+    },
+    "usdc": {
+      "decimals": 6,
+      "mint": "to be set at deploy"
+    },
+    "athBandSeed": "to be set at deploy (signed off by project owner)"
+  },
+  "paramOverrides": {
+    "minBid": "5",
+    "bands": {
+      "bandCount": "4300"
+    }
+  },
+  "steps": [
+    {
+      "now": "1795820000",
+      "action": {
+        "type": "Initialize",
+        "athBandSeed": "10"
+      },
+      "expect": {
+        "ok": true,
+        "state": {
+          "config.athBand": "10",
+          "config.params.minBid": "5",
+          "config.admin": "admin"
+        }
+      }
+    },
+    {
+      "action": {
+        "type": "Initialize",
+        "athBandSeed": "10"
+      },
+      "expect": {
+        "ok": false,
+        "error": "AlreadyInitialized"
+      }
+    },
+    {
+      "action": {
+        "type": "Fund",
+        "user": "alice",
+        "amount": "100"
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "action": {
+        "type": "Register",
+        "user": "alice"
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "action": {
+        "type": "OpenPeriod",
+        "p": "0"
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "action": {
+        "type": "Bid",
+        "user": "alice",
+        "slot": [
+          0,
+          4300
+        ],
+        "amount": "5"
+      },
+      "expect": {
+        "ok": false,
+        "error": "InvalidBand"
+      }
+    },
+    {
+      "action": {
+        "type": "Bid",
+        "user": "alice",
+        "slot": [
+          0,
+          4299
+        ],
+        "amount": "4"
+      },
+      "expect": {
+        "ok": false,
+        "error": "BelowMinBid"
+      }
+    },
+    {
+      "action": {
+        "type": "Bid",
+        "user": "alice",
+        "slot": [
+          0,
+          4299
+        ],
+        "amount": "5"
+      },
+      "expect": {
+        "ok": true,
+        "state": {
+          "period[0].bidSlotCount": "1"
+        }
+      }
+    },
+    {
+      "action": {
+        "type": "SetPaused",
+        "user": "alice",
+        "paused": true
+      },
+      "expect": {
+        "ok": false,
+        "error": "Unauthorized"
+      }
+    },
+    {
+      "action": {
+        "type": "SetPaused",
+        "paused": true
+      },
+      "expect": {
+        "ok": true,
+        "state": {
+          "config.paused": true
+        },
+        "events": [
+          {
+            "type": "PausedSet",
+            "paused": true
+          }
+        ]
+      }
+    }
+  ]
+}
