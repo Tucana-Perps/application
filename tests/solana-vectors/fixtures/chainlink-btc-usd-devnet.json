@@ -1,0 +1,17 @@
+{
+  "note": "Snapshot of the Chainlink BTC/USD devnet feed account (public on-chain data), fetched with getAccountInfo from https://api.devnet.solana.com on 2026-11-28. Used as the template for oracle fixtures in LiteSVM.",
+  "address": "6PxBx93S8x3tno1TsFZwT5VqP8drrRCbCXygEXYNkFJe",
+  "owner": "HEvSKofvBgfaexv23kMabbYqxasxU3mQ4ibBMEmJWHny",
+  "lamports": 2616961,
+  "contextSlot": 527233563,
+  "dataBase64": "YLNFQoCBSXUCAWQUUYa2ANnUYYrbqZcNlEBTsnm1vMbAD/Shxwnxadi/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABFXU05ivQaV0Xjou8dqyy49hlZhOlxQlrxzg8JO7itgEJUQyAvIFVTRAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAAAACc04ECAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAZ8mwfAAAAAIjOCmsAAAAAgM/tv2EFAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+  "decoded": {
+    "decimals": 8,
+    "latestRoundId": 42062748,
+    "liveLength": 1,
+    "slot": 527233561,
+    "timestamp": 1795870344,
+    "answer": "5917390000000",
+    "description": "BTC / USD"
+  }
+}

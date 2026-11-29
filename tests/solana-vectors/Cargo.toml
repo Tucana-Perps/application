@@ -1,0 +1,25 @@
+[package]
+name = "solana-vectors"
+version = "0.1.0"
+description = "LiteSVM harness for the priceland program: instruction tests and rulebook vector replay"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+# Host-only test crate. Run `anchor build` first: the tests load target/deploy/priceland.so.
+[dependencies]
+priceland = { path = "../../programs/priceland", features = ["no-entrypoint"] }
+anchor-lang = "=1.1.2"
+anchor-spl = { version = "=1.1.2", default-features = false, features = ["token", "token_2022"] }
+litesvm = "=0.18.2"
+solana-account = "4"
+solana-clock = "3"
+solana-keypair = "3"
+solana-message = "4"
+solana-program-pack = "3"
+solana-signer = "3"
+solana-transaction = "4"
+solana-transaction-error = "3"
+solana-instruction-error = "2"
+serde_json = "1"
+base64 = "0.22"
