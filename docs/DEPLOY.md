@@ -217,9 +217,10 @@ fly scale count 1 --config services/keeper/fly.toml
 fly logs --config services/keeper/fly.toml     # expect checkpoints after each Chainlink round
 ```
 
-`MODE=send` needs the keeper's program sender, which is wired to `@priceland/client-solana`. If the
-log says "MODE=send needs the Codama-generated program client", that work has not landed yet. Keep
-`MODE=dry-run` until it does, and keep periods open with `open-periods.sh`.
+The keeper's program sender is wired to `@priceland/client-solana` (it opens periods and sends
+checkpoints). In `MODE=send` it refuses to start until the program's Config account exists, so run
+it only after step 7 (`initialize.sh --yes`). Try `MODE=dry-run` locally first against the deployed
+program id to confirm it reads Config and plans the right accounts.
 
 ## 10. Deploy the web app to Vercel
 
