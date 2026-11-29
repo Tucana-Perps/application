@@ -86,7 +86,7 @@ describe("KEEPER_KEYPAIR parsing", () => {
   });
 
   it("never echoes the value in errors", async () => {
-    const secretish = "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi"; // looks like base58, is not a file
+    const secretish = "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi"; // looks like base58, is not a file (fake test value) gitleaks:allow
     const cases: Promise<unknown>[] = [
       parseKeypairBytes(secretish, async () => {
         throw new Error(`ENOENT: no such file '${secretish}'`);
