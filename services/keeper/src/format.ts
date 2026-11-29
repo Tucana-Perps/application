@@ -22,9 +22,11 @@ export function formatPieces(pieces: CreditedPiece[]): string {
 }
 
 export function formatCheckpointAccounts(a: CheckpointAccounts): Record<string, string> {
-  const out: Record<string, string> = { config: a.config, oracle: a.oracle };
-  for (const { p, address } of a.periods) out[`period[${p}]`] = address;
-  for (const { p, i, address } of a.slots) out[`slot[${p},${i}]`] = address;
+  const out: Record<string, string> = { config: a.config, oracle: a.oracle, eventAuthority: a.eventAuthority };
+  for (const { p, i, period, slot } of a.pairs) {
+    out[`period[${p}]`] = period;
+    out[`slot[${p},${i}]`] = slot;
+  }
   return out;
 }
 

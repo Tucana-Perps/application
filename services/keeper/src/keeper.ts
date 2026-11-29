@@ -3,7 +3,9 @@
 //   - every few seconds → open every period within OPEN_AHEAD that is not open yet
 // Rounds that arrive while a checkpoint is in flight are coalesced to the newest one.
 
+import { band as bandOf, periodStart, type Params } from "@priceland/engine";
 import type { Address, Rpc, SolanaRpcApi } from "@solana/kit";
+import type { ConfigReader } from "./chain-config.js";
 import type { FeedRound } from "./feed/watcher.js";
 import { formatFixed, formatPieces } from "./format.js";
 import type { KeeperStatus } from "./health.js";
@@ -17,10 +19,7 @@ import {
   planOpenPeriods,
   type PrevCheckpoint,
 } from "./planner.js";
-import { bandOf } from "./rules/bands.js";
-import type { Params } from "./rules/params.js";
-import { periodStart } from "./rules/time.js";
-import { PROGRAM_ERRORS } from "./sender/errors.js";
+import { ANCHOR_ERRORS, PROGRAM_ERRORS } from "./sender/errors.js";
 import type { CheckpointSender, SendOutcome } from "./sender/types.js";
 
 /**
@@ -64,8 +63,19 @@ export interface KeeperOptions {
   status: KeeperStatus;
   log: Logger;
   payer: Address | null;
+  /**
+   * Reads Config.last_obs from the chain (at startup, after OracleNotNewer, and when the program
+   * rejects the remaining accounts). null with a placeholder program id: the keeper then relies on
+   * its own record, which is right only while it is the only keeper.
+   */
+  configReader?: ConfigReader | null;
+  /** Config.last_obs as read at startup. */
+  initialCheckpoint?: PrevCheckpoint | null;
   nowMs?: () => number;
 }
+
+/** Rejections meaning the remaining accounts were derived from a different Config.last_obs. */
+const STALE_ACCOUNTS: readonly number[] = [ANCHOR_ERRORS.ConstraintSeeds, ANCHOR_ERRORS.AccountNotEnoughKeys];
 
 export class Keeper {
   private lastCheckpoint: PrevCheckpoint | null = null;
@@ -77,6 +87,7 @@ export class Keeper {
 
   constructor(private readonly o: KeeperOptions) {
     this.nowMs = o.nowMs ?? Date.now;
+    this.lastCheckpoint = o.initialCheckpoint ?? null;
   }
 
   get previousCheckpoint(): PrevCheckpoint | null {
@@ -122,7 +133,7 @@ export class Keeper {
     }
   }
 
-  private async checkpoint(round: FeedRound): Promise<void> {
+  private async checkpoint(round: FeedRound, retried = false): Promise<void> {
     const { params, sender, log, status } = this.o;
     const now = BigInt(Math.floor(this.nowMs() / 1000));
     const plan = planCheckpoint({
@@ -179,10 +190,20 @@ export class Keeper {
         return;
       case "ignored":
         // OracleNotNewer: this round or a newer one is already on chain (another keeper got there).
-        // TODO(codama): read Config.last_obs instead of assuming it equals this round.
-        landed();
+        status.lastCheckpointAtMs = this.nowMs();
         log.info("checkpoint not needed; chain already has this round", { round: round.roundId, reason: outcome.name });
-        await this.refreshLastCheckpoint();
+        if (!(await this.refreshLastCheckpoint())) landed();
+        return;
+      case "rejected":
+        if (!retried && outcome.code !== null && STALE_ACCOUNTS.includes(outcome.code)) {
+          // Config.last_obs moved (another keeper checkpointed): re-read it and re-plan once.
+          log.info("checkpoint accounts did not match Config.last_obs; re-reading it", {
+            round: round.roundId,
+            reason: outcome.name,
+          });
+          if (await this.refreshLastCheckpoint()) return this.checkpoint(round, true);
+        }
+        this.logFailure("public_checkpoint", outcome, { round: round.roundId });
         return;
       default:
         this.logFailure("public_checkpoint", outcome, { round: round.roundId });
@@ -190,13 +211,27 @@ export class Keeper {
   }
 
   /**
-   * TODO(codama): fetch Config with the generated decoder and set lastCheckpoint from
-   * config.last_obs {time, band}. Until the client exists the keeper relies on its own record,
-   * which is right as long as it is the only keeper.
+   * Sets the previous checkpoint from Config.last_obs on chain. Returns false (keeping the local
+   * record) when there is no reader, the Config account does not exist, or the read fails.
    */
-  async refreshLastCheckpoint(): Promise<void> {
-    if (this.o.sender.mode === "send") {
-      this.o.log.debug("Config.last_obs refresh needs the generated client (TODO)");
+  async refreshLastCheckpoint(): Promise<boolean> {
+    const { configReader, log } = this.o;
+    if (!configReader) return false;
+    try {
+      const config = await configReader.read();
+      if (!config) {
+        log.warn("Config account not found; is the program initialized on this cluster?");
+        return false;
+      }
+      this.lastCheckpoint = config.lastObs;
+      log.debug("last checkpoint read from Config.last_obs", {
+        time: config.lastObs?.time ?? null,
+        band: config.lastObs?.band ?? null,
+      });
+      return true;
+    } catch (e) {
+      log.warn("Config.last_obs read failed; keeping the local record", { error: errorMessage(e) });
+      return false;
     }
   }
 

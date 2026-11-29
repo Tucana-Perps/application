@@ -1,25 +1,22 @@
-// PDA seeds from the technical architecture, section 1.1:
+// Program-derived addresses, from the Codama-generated helpers in @priceland/client-solana:
 //   Config ["config"], Period ["period", p: u32 LE], Slot ["slot", p: u32 LE, i: u16 LE].
-//
-// TODO(codama): the generated client (packages/client-solana) will export findConfigPda /
-// findPeriodPda / findSlotPda. Switch to those once it exists and keep the seed tests as a check.
+// The event authority ["__event_authority"] is Anchor's #[event_cpi] PDA; the generated client
+// takes it as an input, so it is derived here. test/planner.test.ts cross-checks every helper
+// against getProgramDerivedAddress with literal seed bytes.
 
-import { getProgramDerivedAddress, getU16Encoder, getU32Encoder, type Address, type ReadonlyUint8Array } from "@solana/kit";
+import { findConfigPda, findPeriodPda, findSlotPda } from "@priceland/client-solana";
+import { getProgramDerivedAddress, type Address, type ProgramDerivedAddress } from "@solana/kit";
 
-const utf8 = new TextEncoder();
-const u32 = getU32Encoder();
-const u16 = getU16Encoder();
+export const EVENT_AUTHORITY_SEED = "__event_authority";
 
-export function configSeeds(): ReadonlyUint8Array[] {
-  return [utf8.encode("config")];
+export function findEventAuthorityPda(programAddress: Address): Promise<ProgramDerivedAddress> {
+  return getProgramDerivedAddress({ programAddress, seeds: [EVENT_AUTHORITY_SEED] });
 }
 
-export function periodSeeds(p: bigint): ReadonlyUint8Array[] {
-  return [utf8.encode("period"), u32.encode(p)];
-}
-
-export function slotSeeds(p: bigint, i: bigint): ReadonlyUint8Array[] {
-  return [utf8.encode("slot"), u32.encode(p), u16.encode(i)];
+/** Seed integers are u32 (period) and u16 (band); the generated helpers take numbers. */
+function seedInt(value: bigint, bits: 16 | 32, name: string): number {
+  if (value < 0n || value >= 1n << BigInt(bits)) throw new RangeError(`${name} ${value} does not fit u${bits}`);
+  return Number(value);
 }
 
 /** Caches PDAs per program; deriving one costs a few hashes and an on-curve check. */
@@ -29,15 +26,21 @@ export class PdaCache {
   constructor(readonly programId: Address) {}
 
   config(): Promise<Address> {
-    return this.derive("config", configSeeds());
+    return this.derive("config", () => findConfigPda({ programAddress: this.programId }));
+  }
+
+  eventAuthority(): Promise<Address> {
+    return this.derive("event-authority", () => findEventAuthorityPda(this.programId));
   }
 
   period(p: bigint): Promise<Address> {
-    return this.derive(`period:${p}`, periodSeeds(p));
+    return this.derive(`period:${p}`, () => findPeriodPda({ p: seedInt(p, 32, "period") }, { programAddress: this.programId }));
   }
 
   slot(p: bigint, i: bigint): Promise<Address> {
-    return this.derive(`slot:${p}:${i}`, slotSeeds(p, i));
+    return this.derive(`slot:${p}:${i}`, () =>
+      findSlotPda({ p: seedInt(p, 32, "period"), i: seedInt(i, 16, "band") }, { programAddress: this.programId }),
+    );
   }
 
   /** Drop cached period and slot PDAs below `minPeriod` so the cache stays small. */
@@ -48,10 +51,13 @@ export class PdaCache {
     }
   }
 
-  private derive(key: string, seeds: ReadonlyUint8Array[]): Promise<Address> {
+  private derive(key: string, find: () => Promise<ProgramDerivedAddress>): Promise<Address> {
     let hit = this.cache.get(key);
     if (!hit) {
-      hit = getProgramDerivedAddress({ programAddress: this.programId, seeds }).then(([address]) => address);
+      // Promise.resolve().then: a RangeError from seedInt becomes a rejection, like a failed derivation.
+      hit = Promise.resolve()
+        .then(find)
+        .then(([address]) => address);
       hit.catch(() => this.cache.delete(key));
       this.cache.set(key, hit);
     }

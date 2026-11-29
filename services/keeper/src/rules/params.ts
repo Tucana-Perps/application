@@ -1,41 +1,14 @@
-// Loads rulebook/params/<deployment>.json into bigint values.
-//
-// The shape mirrors `Params` in packages/engine/src/types.ts, plus the oracle block the keeper
-// needs. This is a local copy: once @priceland/engine ships a built package with a params loader,
-// import `Params` and the loader from there and delete this file.
+// Loads rulebook/params/<deployment>.json. The rule parameters are parsed by @priceland/engine
+// (`parseParams`), so the keeper, the web app and the vectors read them the same way; this file
+// only adds the deployment header and the oracle block the keeper needs.
 
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseParams, type Params } from "@priceland/engine";
 
-export interface BandParams {
-  p0: bigint;
-  r: bigint;
-  scale: bigint;
-  bandCount: bigint;
-}
-
-export interface RaiseParams {
-  maxRaiseBps: bigint;
-  bidderDiscountBps: { count: bigint; bps: bigint }[];
-  distanceDiscountBps: { maxDistance: bigint; bps: bigint }[];
-}
-
-/** Same fields and meaning as engine `Params` (rulebook/CONTRACT.md). */
-export interface Params {
-  genesis: bigint;
-  periodLen: bigint;
-  openAheadPeriods: bigint;
-  lockWindowSecs: bigint;
-  minBid: bigint;
-  raise: RaiseParams;
-  lockMultiplierBps: bigint;
-  lockFeeBps: bigint;
-  takeBps: bigint;
-  maxGapSecs: bigint;
-  maxStalenessSecs: bigint;
-  sweepDelaySecs: bigint;
-  bands: BandParams;
-}
+export type { BandParams, Params } from "@priceland/engine";
 
 export interface OracleParams {
   kind: string;
@@ -51,9 +24,22 @@ export interface DeploymentParams {
   oracle: OracleParams;
 }
 
-/** rulebook/params/solana-devnet.json, resolved from this module (src/rules or dist/rules). */
-export function defaultParamsPath(): string {
-  return fileURLToPath(new URL("../../../../rulebook/params/solana-devnet.json", import.meta.url));
+const DEFAULT_PARAMS_FILE = join("rulebook", "params", "solana-devnet.json");
+
+/**
+ * rulebook/params/solana-devnet.json, found by walking up from this module. The module runs from
+ * src/rules (tests), dist/ (the bundle) or /app/services/keeper/dist (the Docker image), so the
+ * depth differs.
+ */
+export function defaultParamsPath(from: string = fileURLToPath(import.meta.url)): string {
+  let dir = dirname(from);
+  for (;;) {
+    const candidate = join(dir, DEFAULT_PARAMS_FILE);
+    if (existsSync(candidate)) return candidate;
+    const parent = dirname(dir);
+    if (parent === dir) throw new Error(`params: ${DEFAULT_PARAMS_FILE} not found above ${dirname(from)}; set PARAMS_FILE`);
+    dir = parent;
+  }
 }
 
 export async function loadDeploymentParams(path: string = defaultParamsPath()): Promise<DeploymentParams> {
@@ -63,45 +49,9 @@ export async function loadDeploymentParams(path: string = defaultParamsPath()): 
 
 export function parseDeploymentParams(json: unknown): DeploymentParams {
   const root = obj(json, "params");
-  const raise = obj(root.raise, "raise");
-  const bands = obj(root.bands, "bands");
   const oracle = obj(root.oracle, "oracle");
-  const bidder = obj(raise.bidderDiscountBps, "raise.bidderDiscountBps");
-  const distance = raise.distanceDiscountBps;
-  if (!Array.isArray(distance)) throw new Error("params: raise.distanceDiscountBps must be an array");
-
-  const params: Params = {
-    genesis: big(root.genesis, "genesis"),
-    periodLen: big(root.periodLen, "periodLen"),
-    openAheadPeriods: big(root.openAheadPeriods, "openAheadPeriods"),
-    lockWindowSecs: big(root.lockWindowSecs, "lockWindowSecs"),
-    minBid: big(root.minBid, "minBid"),
-    raise: {
-      maxRaiseBps: big(raise.maxRaiseBps, "raise.maxRaiseBps"),
-      bidderDiscountBps: Object.entries(bidder)
-        .map(([count, bps]) => ({ count: big(count, "bidder count"), bps: big(bps, "bidder bps") }))
-        .sort((a, b) => (a.count < b.count ? -1 : a.count > b.count ? 1 : 0)),
-      distanceDiscountBps: distance.map((d, k) => {
-        const e = obj(d, `raise.distanceDiscountBps[${k}]`);
-        return { maxDistance: big(e.maxDistance, "maxDistance"), bps: big(e.bps, "bps") };
-      }),
-    },
-    lockMultiplierBps: big(root.lockMultiplierBps, "lockMultiplierBps"),
-    lockFeeBps: big(root.lockFeeBps, "lockFeeBps"),
-    takeBps: big(root.takeBps, "takeBps"),
-    maxGapSecs: big(root.maxGapSecs, "maxGapSecs"),
-    maxStalenessSecs: big(root.maxStalenessSecs, "maxStalenessSecs"),
-    sweepDelaySecs: big(root.sweepDelaySecs, "sweepDelaySecs"),
-    bands: {
-      p0: big(bands.p0, "bands.p0"),
-      r: big(bands.r, "bands.r"),
-      scale: big(bands.scale, "bands.scale"),
-      bandCount: big(bands.bandCount, "bands.bandCount"),
-    },
-  };
-  if (params.periodLen <= 0n) throw new Error("params: periodLen must be positive");
+  const params = parseParams(root);
   if (params.maxGapSecs >= params.periodLen) throw new Error("params: maxGapSecs must be < periodLen");
-
   return {
     rulebook: str(root.rulebook, "rulebook"),
     deployment: str(root.deployment, "deployment"),
@@ -123,9 +73,4 @@ function obj(v: unknown, name: string): Record<string, unknown> {
 function str(v: unknown, name: string): string {
   if (typeof v !== "string") throw new Error(`params: ${name} must be a string`);
   return v;
-}
-
-function big(v: unknown, name: string): bigint {
-  if (typeof v !== "string" || !/^\d+$/.test(v)) throw new Error(`params: ${name} must be a decimal integer string`);
-  return BigInt(v);
 }

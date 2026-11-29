@@ -2,12 +2,13 @@ import { address, type Address } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 import type { FeedRound } from "../src/feed/watcher.js";
 import { newStatus } from "../src/health.js";
+import type { ChainConfig, ConfigReader } from "../src/chain-config.js";
 import { Keeper, type ChainReader } from "../src/keeper.js";
 import { createLogger, silentLogger } from "../src/log.js";
 import { PdaCache } from "../src/pdas.js";
-import { periodStart } from "../src/rules/time.js";
+import { periodStart } from "@priceland/engine";
 import { DryRunSender } from "../src/sender/dry-run.js";
-import { PROGRAM_ERRORS } from "../src/sender/errors.js";
+import { ANCHOR_ERRORS, PROGRAM_ERRORS } from "../src/sender/errors.js";
 import type { CheckpointRequest, CheckpointSender, KeeperMode, OpenPeriodRequest, SendOutcome } from "../src/sender/types.js";
 import { devnetParams, FEED } from "./helpers.js";
 
@@ -48,6 +49,17 @@ const chain = (owned: (a: Address) => boolean = () => false): ChainReader & { ca
   return c;
 };
 
+function fakeConfigReader(lastObs: () => ChainConfig["lastObs"]): ConfigReader & { reads: number } {
+  const r = {
+    reads: 0,
+    async read(): Promise<ChainConfig> {
+      r.reads++;
+      return { params, oracleFeed: address(FEED), rulebookVersion: "1.0.0", athBand: 0n, lastObs: lastObs(), paused: false };
+    },
+  };
+  return r;
+}
+
 function round(time: bigint, price = PRICE_4083, roundId = Number(time % 100000n)): FeedRound {
   return {
     version: 2,
@@ -62,7 +74,16 @@ function round(time: bigint, price = PRICE_4083, roundId = Number(time % 100000n
   };
 }
 
-function makeKeeper(sender: CheckpointSender, nowSec: bigint, opts: { placeholder?: boolean; chainReader?: ChainReader; log?: ReturnType<typeof createLogger> } = {}) {
+function makeKeeper(
+  sender: CheckpointSender,
+  nowSec: bigint,
+  opts: {
+    placeholder?: boolean;
+    chainReader?: ChainReader;
+    log?: ReturnType<typeof createLogger>;
+    configReader?: ConfigReader;
+  } = {},
+) {
   const status = newStatus(sender.mode, Number(nowSec) * 1000);
   const keeper = new Keeper({
     params,
@@ -75,6 +96,7 @@ function makeKeeper(sender: CheckpointSender, nowSec: bigint, opts: { placeholde
     status,
     log: opts.log ?? silentLogger,
     payer: null,
+    configReader: opts.configReader ?? null,
     nowMs: () => Number(nowSec) * 1000,
   });
   return { keeper, status };
@@ -92,11 +114,13 @@ describe("Keeper checkpoints", () => {
 
     expect(sender.checkpoints).toHaveLength(2);
     const [first, second] = sender.checkpoints;
-    expect(first!.accounts.periods).toEqual([]);
-    expect(first!.accounts.slots).toEqual([]);
-    expect(second!.plan.slots).toEqual([{ p: 13n, i: 4083n }]);
-    expect(second!.accounts.periods.map((x) => x.p)).toEqual([13n]);
-    expect(second!.accounts.slots[0]!.address).toBe(await new PdaCache(PROGRAM).slot(13n, 4083n));
+    expect(first!.accounts.pairs).toEqual([]);
+    expect(second!.plan.pairs).toEqual([
+      { p: 13n, i: 4083n },
+      { p: 14n, i: 4083n },
+    ]);
+    expect(second!.accounts.pairs.map((x) => x.p)).toEqual([13n, 14n]);
+    expect(second!.accounts.pairs[0]!.slot).toBe(await new PdaCache(PROGRAM).slot(13n, 4083n));
     expect(keeper.previousCheckpoint).toEqual({ time: t0 + 3n, band: 4083n, price: PRICE_4083 });
     expect(status.lastCheckpointAtMs).not.toBeNull();
     expect(status.lastRound?.time).toBe(t0 + 3n);
@@ -125,6 +149,71 @@ describe("Keeper checkpoints", () => {
     await keeper.idle();
     expect(keeper.previousCheckpoint?.time).toBe(t0);
     expect(status.lastCheckpointAtMs).not.toBeNull();
+  });
+
+  it("after OracleNotNewer, takes the previous checkpoint from Config.last_obs", async () => {
+    const sender = new FakeSender();
+    sender.checkpointOutcome = { status: "ignored", code: PROGRAM_ERRORS.OracleNotNewer, name: "OracleNotNewer" };
+    const t0 = T(13n) + 600n;
+    const chainLast = { time: t0 + 2n, band: 4090n, price: 1n };
+    const reader = fakeConfigReader(() => chainLast);
+    const { keeper } = makeKeeper(sender, t0 + 3n, { configReader: reader });
+    keeper.onRound(round(t0));
+    await keeper.idle();
+    expect(reader.reads).toBe(1);
+    expect(keeper.previousCheckpoint).toEqual(chainLast);
+  });
+
+  it("refreshes Config.last_obs on startup, so a restarted or second keeper passes the right pairs", async () => {
+    const sender = new FakeSender();
+    const t0 = T(13n) + 3590n;
+    const reader = fakeConfigReader(() => ({ time: t0, band: 4100n, price: 1n }));
+    const { keeper } = makeKeeper(sender, t0 + 20n, { configReader: reader });
+    expect(await keeper.refreshLastCheckpoint()).toBe(true);
+    keeper.onRound(round(t0 + 15n));
+    await keeper.idle();
+    expect(sender.checkpoints[0]!.plan.pairs).toEqual([
+      { p: 13n, i: 4100n },
+      { p: 14n, i: 4100n },
+    ]);
+    expect(sender.checkpoints[0]!.plan.pieces.map((x) => [x.p, x.secs])).toEqual([
+      [13n, 10n],
+      [14n, 5n],
+    ]);
+  });
+
+  it("re-reads Config.last_obs and retries once when the program rejects the remaining accounts", async () => {
+    const sender = new FakeSender();
+    const t0 = T(13n) + 600n;
+    let calls = 0;
+    sender.checkpoint = async (r) => {
+      sender.checkpoints.push(r);
+      return calls++ === 0
+        ? { status: "rejected", code: ANCHOR_ERRORS.ConstraintSeeds, name: "ConstraintSeeds", message: "seeds" }
+        : { status: "sent", signature: "sig" };
+    };
+    const reader = fakeConfigReader(() => ({ time: t0 - 5n, band: 4200n, price: 1n }));
+    const { keeper } = makeKeeper(sender, t0 + 3n, { configReader: reader });
+    keeper.onRound(round(t0));
+    await keeper.idle();
+    keeper.onRound(round(t0 + 3n));
+    await keeper.idle();
+    // calls: round t0 rejected → refresh → retried with Config.last_obs (band 4200) → sent;
+    // round t0+3 then plans from the retried checkpoint.
+    expect(sender.checkpoints.map((c) => c.plan.prev?.band ?? null)).toEqual([null, 4200n, 4083n]);
+    expect(reader.reads).toBe(1);
+  });
+
+  it("gives up after one retry when the accounts still do not match", async () => {
+    const sender = new FakeSender();
+    sender.checkpointOutcome = { status: "rejected", code: ANCHOR_ERRORS.ConstraintSeeds, name: "ConstraintSeeds", message: "seeds" };
+    const t0 = T(13n) + 600n;
+    const reader = fakeConfigReader(() => null);
+    const { keeper } = makeKeeper(sender, t0 + 3n, { configReader: reader });
+    keeper.onRound(round(t0));
+    await keeper.idle();
+    expect(sender.checkpoints).toHaveLength(2);
+    expect(keeper.previousCheckpoint).toBeNull();
   });
 
   it("does not advance after a rejection or failure", async () => {

@@ -1,24 +1,10 @@
-// Real sender for MODE=send. The transaction pipeline (priority fee, simulate before send, fresh
-// blockhash per attempt, retries, expected-rejection handling) is implemented here; the instruction
-// builders are not, because the Codama-generated program client does not exist yet.
-//
-// TODO(codama): once packages/client-solana is generated from the Anchor IDL:
-//   1. Add "@priceland/client-solana": "workspace:*" to this package's dependencies.
-//   2. Implement `pricelandInstructions` below with the generated builders, e.g.
-//        publicCheckpoint: ({ payer, accounts }) => getPublicCheckpointInstruction({
-//          payer, config: accounts.config, oracleFeed: accounts.oracle,
-//          // period/slot accounts: optional accounts or remaining accounts, as the IDL defines them,
-//          // in the order the program expects (current period first, then the next one).
-//        }),
-//        publicOpenPeriod: ({ payer, p, accounts }) => getPublicOpenPeriodInstruction({
-//          payer, config: accounts.config, period: accounts.period, p: Number(p),
-//        }),
-//      and check that the generated PDA helpers agree with src/pdas.ts.
-//   3. Read Config.last_obs with the generated decoder (fetchConfig) at startup and after an
-//      OracleNotNewer rejection, so the planner's previous band and time match the chain
-//      (see Keeper.refreshLastCheckpoint).
+// Real sender for MODE=send: the instruction builders (Codama-generated, @priceland/client-solana)
+// and the transaction pipeline (priority fee, simulate before send, fresh blockhash per attempt,
+// retries, expected-rejection handling).
 
+import { getPublicCheckpointInstruction, getPublicOpenPeriodInstruction } from "@priceland/client-solana";
 import {
+  AccountRole,
   appendTransactionMessageInstructions,
   assertIsTransactionWithBlockhashLifetime,
   assertIsTransactionWithinSizeLimit,
@@ -33,6 +19,8 @@ import {
   setTransactionMessageFeePayerSigner,
   setTransactionMessageLifetimeUsingBlockhash,
   signTransactionMessageWithSigners,
+  type AccountMeta,
+  type Address,
   type Instruction,
   type Rpc,
   type RpcSubscriptions,
@@ -51,8 +39,41 @@ export interface PricelandInstructionBuilders {
   publicOpenPeriod(input: { payer: TransactionSigner; p: bigint; accounts: OpenPeriodAccounts }): Instruction;
 }
 
-/** TODO(codama): replace null with builders from the generated client (see the header comment). */
-export const pricelandInstructions: PricelandInstructionBuilders | null = null;
+/**
+ * Builders for the program at `programAddress`, from the generated client.
+ *
+ * public_checkpoint: config, oracle_feed, event_authority, program, then the remaining accounts
+ * [period(q0), slot(q0, b), period(q0 + 1), slot(q0 + 1, b)] (see CheckpointPlan.pairs). They are
+ * writable: the program updates the ones that exist and skips the ones that do not.
+ * public_open_period: payer (signer), config, period(p), system_program.
+ */
+export function createPricelandInstructions(programAddress: Address): PricelandInstructionBuilders {
+  return {
+    publicCheckpoint({ accounts }) {
+      const ix = getPublicCheckpointInstruction(
+        {
+          config: accounts.config,
+          oracleFeed: accounts.oracle,
+          eventAuthority: accounts.eventAuthority,
+          program: programAddress,
+        },
+        { programAddress },
+      );
+      const remaining: AccountMeta[] = accounts.pairs.flatMap(({ period, slot }) => [
+        { address: period, role: AccountRole.WRITABLE },
+        { address: slot, role: AccountRole.WRITABLE },
+      ]);
+      return { ...ix, accounts: [...ix.accounts, ...remaining] };
+    },
+    publicOpenPeriod({ payer, p, accounts }) {
+      if (p < 0n || p > 0xffff_ffffn) throw new RangeError(`period ${p} does not fit u32`);
+      return getPublicOpenPeriodInstruction(
+        { payer, config: accounts.config, period: accounts.period, p: Number(p) },
+        { programAddress },
+      );
+    },
+  };
+}
 
 const MAX_COMPUTE_UNITS = 1_400_000;
 

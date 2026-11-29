@@ -16,10 +16,19 @@ export const PROGRAM_ERRORS = {
   PriceOutOfRange: 6023,
 } as const;
 
-export type KnownProgramError = keyof typeof PROGRAM_ERRORS;
+/**
+ * Anchor framework errors public_checkpoint raises when its remaining accounts were derived from a
+ * different Config.last_obs than the one on chain (another keeper checkpointed in between).
+ */
+export const ANCHOR_ERRORS = {
+  ConstraintSeeds: 2006,
+  AccountNotEnoughKeys: 3005,
+} as const;
+
+export type KnownProgramError = keyof typeof PROGRAM_ERRORS | keyof typeof ANCHOR_ERRORS;
 
 const NAMES = new Map<number, KnownProgramError>(
-  Object.entries(PROGRAM_ERRORS).map(([name, code]) => [code, name as KnownProgramError]),
+  Object.entries({ ...PROGRAM_ERRORS, ...ANCHOR_ERRORS }).map(([name, code]) => [code, name as KnownProgramError]),
 );
 
 export function programErrorName(code: number | null): string | null {

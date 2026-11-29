@@ -8,11 +8,16 @@ design: `docs/superpowers/specs/2026-11-28-priceland-technical-architecture.md` 
 - **Feed:** websocket `accountNotifications` on `6PxBx93S8x3tno1TsFZwT5VqP8drrRCbCXygEXYNkFJe`,
   polling `getAccountInfo` while the socket is down or silent. Each update is owner-checked
   (`HEvSKofvBgfaexv23kMabbYqxasxU3mQ4ibBMEmJWHny`), decoded, checked for 8 decimals and deduped by timestamp.
-- **Planner:** credited interval (first `maxGapSecs`, split at period boundaries), Period and Slot PDAs,
-  periods to open. Band and period math are local copies until `@priceland/engine` ships.
+- **Planner:** credited interval (first `maxGapSecs`, split at period boundaries), periods to open, and
+  `public_checkpoint`'s remaining accounts: `[Period(q), Slot(q, b)]` for `q0 = period(max(lastObs.time, genesis))`
+  and `q0 + 1`, `b = lastObs.band` (none before the first checkpoint). Band and period math come from
+  `@priceland/engine`; PDAs and instruction builders from the Codama-generated `@priceland/client-solana`.
+- **Chain state:** with `PRICELAND_PROGRAM_ID` set, the keeper reads `Config` with the generated decoder at
+  startup (params, oracle feed, `last_obs`) and re-reads `last_obs` after `OracleNotNewer` or when the program
+  rejects the remaining accounts (`ConstraintSeeds`/`AccountNotEnoughKeys`, then one retry), so several keepers
+  can run side by side. `MODE=send` refuses to start if `Config` is missing.
 - **Sender:** `DryRunSender` (default) logs the instruction and accounts. `ProgramSender` simulates first,
   adds a small priority fee, retries with a fresh blockhash and ignores `OracleNotNewer` (6022).
-  It needs the Codama-generated client, so `MODE=send` refuses to start until that exists.
 - **Health:** read-only `GET /health` → `{lastCheckpointAgeSecs, lastRoundTime, lastPrice, walletSol, mode, warnings}`.
   Logs `ALERT` when the last checkpoint is older than 30 s or the wallet holds less than 1 SOL.
 
@@ -20,10 +25,14 @@ design: `docs/superpowers/specs/2026-11-28-priceland-technical-architecture.md` 
 
 ```sh
 pnpm install
-pnpm --filter @priceland/keeper test
+pnpm --filter @priceland/keeper test       # LiteSVM end-to-end test runs when target/deploy/priceland.so exists
+                                            # (`anchor build`), or set PRICELAND_SO=/path/to/priceland.so
 MODE=dry-run pnpm --filter @priceland/keeper start     # builds, then connects to devnet
 curl localhost:8080/health
 ```
+
+`build` type-checks with `tsc` and bundles `src/main.ts` into `dist/main.js` with rolldown: the workspace
+packages ship TypeScript sources, so they are inlined, while npm dependencies stay external.
 
 Configuration is environment only; see `.env.example`. `start` also reads `services/keeper/.env` if present
 (gitignored). Set `RPC_URL` to a trusted RPC (Helius) for anything beyond a local try-out.
@@ -44,7 +53,7 @@ fly deploy . --config services/keeper/fly.toml \
 fly scale count 1 --config services/keeper/fly.toml   # exactly one machine
 ```
 
-Switch `MODE` to `send` in `fly.toml` (or `fly secrets set MODE=send`) once the program client is wired in.
+Switch `MODE` to `send` in `fly.toml` (or `fly secrets set MODE=send`) once the program is initialized on devnet.
 Keep about 5 devnet SOL in the keeper wallet (about 0.15 SOL a day).
 
 ## Run a second keeper
