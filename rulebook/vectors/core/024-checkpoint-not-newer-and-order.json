@@ -1,0 +1,65 @@
+{
+  "name": "observation must be newer; checkpoint check order",
+  "description": "CONTRACT Checkpoint checks: 2 OracleStale, 3 OracleNotNewer (obs.time <= lastObs.time), 4 PriceOutOfRange. 99_999_999_999 is below lower(0) = 100_000_000_000.",
+  "rulebook": "1.0.0",
+  "params": "solana-devnet",
+  "covers": ["Checkpoint", "OracleNotNewer", "OracleStale", "PriceOutOfRange", "check-order"],
+  "steps": [
+    {
+      "now": "1795828000",
+      "action": {"type": "Initialize", "admin": "admin", "athBandSeed": "4100"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795828000",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795828000"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "config.lastObs.time": "1795828000"
+        }
+      }
+    },
+    {
+      "now": "1795828005",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795828000"}},
+      "expect": {"ok": false, "error": "OracleNotNewer"},
+      "notes": "same time as lastObs"
+    },
+    {
+      "now": "1795828005",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795827990"}},
+      "expect": {"ok": false, "error": "OracleNotNewer"},
+      "notes": "older, but age 15 is not stale"
+    },
+    {
+      "now": "1795828005",
+      "action": {"type": "Checkpoint", "obs": {"price": "99999999999", "time": "1795828001"}},
+      "expect": {"ok": false, "error": "PriceOutOfRange"},
+      "notes": "newer and fresh, price too low"
+    },
+    {
+      "now": "1795828005",
+      "action": {"type": "Checkpoint", "obs": {"price": "99999999999", "time": "1795828000"}},
+      "expect": {"ok": false, "error": "OracleNotNewer"},
+      "notes": "also PriceOutOfRange; check 3 first"
+    },
+    {
+      "now": "1795828040",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795828000"}},
+      "expect": {"ok": false, "error": "OracleStale"},
+      "notes": "age 40 and not newer; check 2 first"
+    },
+    {
+      "now": "1795828040",
+      "action": {"type": "Checkpoint", "obs": {"price": "6006000000000", "time": "1795828040"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "config.lastObs.time": "1795828040",
+          "config.lastObs.band": "4097"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,448 @@
+{
+  "name": "scenario: two periods with bids, locks, checkpoints, claims and sweeps",
+  "description": "Times: genesis 1795824000, periodLen 3600, so T(0)=1795824000, T(1)=1795827600, T(2)=1795831200, T(3)=1795834800. Four players over periods 1 and 2. Money in: alice 2_000_000 + 2_709_000 (lock) = 4_709_000; bob 3_000_000 + 4_000_000 = 7_000_000; carol 2_150_000 + 3_225_000 = 5_375_000; dave 1_000_003 + 1_000_001 = 2_000_004; total 19_084_004. Period 1 sumTop 6_805_003 (alice lock 2_580_000, carol 3_225_000, dave 1_000_003); period 2 sumTop 5_000_001 (bob 4_000_000, dave 1_000_001). Refunds: alice 2_000_000, carol 2_150_000, bob 3_000_000. Period 1 seconds: alice 50+60+60 = 170, carol 30+60+20 = 110, dave 20, unowned 30. Period 2: bob 60, dave 40+60 = 100. Money out: rent 510_374 + 200_000, refunds 7_150_000, treasury 1_309_500 (129_000 fee + 680_500 + 500_000 take); total 9_169_874. Final escrow 19_084_004 - 9_169_874 = 9_914_130 = eventPool (5_614_128 + 1 dust + 4_300_001), CONTRACT invariant 3 with every other term zero. Final wallets: alice 50_000_000 - 4_709_000 + 289_212 + 2_000_000; bob 50_000_000 - 7_000_000 + 75_000 + 3_000_000; carol 50_000_000 - 5_375_000 + 187_137 + 2_150_000; dave 50_000_000 - 2_000_004 + 34_025 + 125_000.",
+  "rulebook": "1.0.0",
+  "params": "solana-devnet",
+  "covers": ["scenario", "Bid", "Lock", "Checkpoint", "ClaimRent", "Sweep", "WithdrawRefund", "WithdrawTreasury", "period-split", "gap-cap", "dust", "invariant-3"],
+  "steps": [
+    {
+      "now": "1795824000",
+      "action": {"type": "Initialize", "admin": "admin", "athBandSeed": "4110"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "alice", "amount": "50000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "bob", "amount": "50000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "carol", "amount": "50000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "dave", "amount": "50000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "alice"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "bob"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "carol"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "dave"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "OpenPeriod", "p": "1"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "OpenPeriod", "p": "2"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795824000"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "config.lastObs.band": "4096"
+        }
+      },
+      "notes": "lastObs.band 4096 for the raise rule"
+    },
+    {
+      "now": "1795824100",
+      "action": {"type": "Bid", "user": "alice", "p": "1", "i": "4096", "amount": "2000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824100",
+      "action": {"type": "Bid", "user": "bob", "p": "1", "i": "4097", "amount": "3000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824100",
+      "action": {"type": "Bid", "user": "carol", "p": "1", "i": "4096", "amount": "2149999"},
+      "expect": {"ok": false, "error": "BidTooLow"},
+      "notes": "1 bidder, d = 0: raise 750, min 2_000_000*1.075 = 2_150_000"
+    },
+    {
+      "now": "1795824100",
+      "action": {"type": "Bid", "user": "carol", "p": "1", "i": "4096", "amount": "2150000"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "player[alice].refundAmount": "2000000"
+        }
+      }
+    },
+    {
+      "now": "1795824100",
+      "action": {"type": "Bid", "user": "dave", "p": "1", "i": "4098", "amount": "1000003"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824100",
+      "action": {"type": "Bid", "user": "bob", "p": "2", "i": "4096", "amount": "4000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824100",
+      "action": {"type": "Bid", "user": "dave", "p": "2", "i": "4097", "amount": "1000001"},
+      "expect": {"ok": true},
+      "notes": "period 2 bids are taken during period 0 and 1 (window opens 24 periods ahead)"
+    },
+    {
+      "now": "1795827300",
+      "action": {"type": "Lock", "user": "alice", "p": "1", "i": "4096", "maxCost": "2709000"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4096].topBidder": "alice",
+          "slot[1,4096].topBid": "2580000",
+          "slot[1,4096].bidderCount": "2",
+          "player[carol].refundAmount": "2150000",
+          "config.ledger.treasury": "129000"
+        },
+        "events": [
+          {"type": "Locked", "user": "alice", "lockBid": "2580000", "fee": "129000"}
+        ]
+      },
+      "notes": "L = 2_150_000*1.2 = 2_580_000; F = 2_580_000*0.05 = 129_000"
+    },
+    {
+      "now": "1795827300",
+      "action": {"type": "Bid", "user": "dave", "p": "1", "i": "4096", "amount": "9000000"},
+      "expect": {"ok": false, "error": "SlotLocked"}
+    },
+    {
+      "now": "1795827599",
+      "action": {"type": "Bid", "user": "carol", "p": "1", "i": "4097", "amount": "3225000"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "player[bob].refundAmount": "3000000"
+        }
+      },
+      "notes": "last second; lastObs.band still 4096, d = 1: raise 750, 3_000_000*1.075 = 3_225_000"
+    },
+    {
+      "now": "1795827600",
+      "action": {"type": "Bid", "user": "bob", "p": "1", "i": "4097", "amount": "4000000"},
+      "expect": {"ok": false, "error": "AuctionClosed"}
+    },
+    {
+      "now": "1795827600",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795827600"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "period[1].sumTop": "6805003",
+          "period[1].bidSlotCount": "3",
+          "period[1].ownedSecs": "0",
+          "period[1].unownedSecs": "0",
+          "escrow": "19084004"
+        }
+      },
+      "notes": "first 60 s of [T(0), T(1)) lie in period 0, which is not open: skipped. sumTop 2_580_000 + 3_225_000 + 1_000_003. escrow = refunds 7_150_000 + sumTop p1 6_805_003 + sumTop p2 5_000_001 + treasury 129_000"
+    },
+    {
+      "now": "1795827650",
+      "action": {"type": "Checkpoint", "obs": {"price": "6006000000000", "time": "1795827650"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4096].secs": "50"
+        }
+      }
+    },
+    {
+      "now": "1795827680",
+      "action": {"type": "Checkpoint", "obs": {"price": "6012000000000", "time": "1795827680"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4097].secs": "30"
+        }
+      }
+    },
+    {
+      "now": "1795827700",
+      "action": {"type": "Checkpoint", "obs": {"price": "6018000000000", "time": "1795827700"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4098].secs": "20"
+        }
+      }
+    },
+    {
+      "now": "1795827730",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795827730"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "period[1].unownedSecs": "30"
+        }
+      },
+      "notes": "band 4099 has no slot"
+    },
+    {
+      "now": "1795827790",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795827790"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4096].secs": "110"
+        }
+      }
+    },
+    {
+      "now": "1795828600",
+      "action": {"type": "Checkpoint", "obs": {"price": "6006000000000", "time": "1795828600"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4096].secs": "170"
+        }
+      },
+      "notes": "810 s interval, 60 credited"
+    },
+    {
+      "now": "1795831180",
+      "action": {"type": "Checkpoint", "obs": {"price": "6006000000000", "time": "1795831180"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4097].secs": "90"
+        }
+      },
+      "notes": "60 credited to band 4097"
+    },
+    {
+      "now": "1795831240",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795831240"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4097].secs": "110",
+          "slot[2,4097].secs": "40",
+          "period[1].ownedSecs": "300",
+          "period[1].unownedSecs": "30",
+          "period[2].ownedSecs": "40"
+        }
+      },
+      "notes": "60 s [T(2)-20, T(2)+40) in band 4097: 20 to period 1 (carol), 40 to period 2 (dave)"
+    },
+    {
+      "now": "1795831240",
+      "action": {"type": "ClaimRent", "user": "alice", "p": "1", "i": "4096"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "period[1].pool": "6124503",
+          "period[1].entitlement": "510375",
+          "config.ledger.treasury": "809500",
+          "config.ledger.eventPool": "5614128",
+          "wallet[alice]": "45580212"
+        },
+        "events": [
+          {"type": "PeriodSettled", "p": "1", "take": "680500", "pool": "6124503", "entitlement": "510375", "eventShare": "5614128"},
+          {"type": "RentClaimed", "user": "alice", "amount": "289212"}
+        ]
+      },
+      "notes": "take floor(680_500.3) = 680_500; pool 6_124_503; entitlement floor(6_124_503*300/3600) = floor(510_375.25); alice floor(6_124_503*170/3600) = floor(289_212.64) = 289_212; treasury 129_000 + 680_500; alice 50_000_000 - 4_709_000 + 289_212"
+    },
+    {
+      "now": "1795831240",
+      "action": {"type": "ClaimRent", "user": "carol", "p": "1", "i": "4097"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "wallet[carol]": "44812137"
+        },
+        "events": [
+          {"type": "RentClaimed", "user": "carol", "amount": "187137"}
+        ]
+      },
+      "notes": "floor(6_124_503*110/3600) = floor(187_137.59); carol 50_000_000 - 5_375_000 + 187_137"
+    },
+    {
+      "now": "1795831240",
+      "action": {"type": "Sweep", "p": "1"},
+      "expect": {"ok": false, "error": "SweepNotAllowed"},
+      "notes": "dave has not claimed (2 of 3)"
+    },
+    {
+      "now": "1795831240",
+      "action": {"type": "ClaimRent", "user": "dave", "p": "1", "i": "4098"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "period[1].claimedTotal": "510374",
+          "period[1].claimedCount": "3"
+        },
+        "events": [
+          {"type": "RentClaimed", "user": "dave", "amount": "34025"}
+        ]
+      },
+      "notes": "floor(6_124_503*20/3600) = floor(34_025.02); total 289_212 + 187_137 + 34_025 = 510_374"
+    },
+    {
+      "now": "1795831240",
+      "action": {"type": "Sweep", "p": "1"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "config.ledger.eventPool": "5614129"
+        },
+        "events": [
+          {"type": "PeriodSwept", "amount": "1"}
+        ]
+      },
+      "notes": "dust 510_375 - 510_374 = 1"
+    },
+    {
+      "now": "1795831300",
+      "action": {"type": "Checkpoint", "obs": {"price": "6006000000000", "time": "1795831300"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[2,4096].secs": "60"
+        }
+      }
+    },
+    {
+      "now": "1795834800",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795834800"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[2,4097].secs": "100",
+          "period[2].ownedSecs": "160"
+        }
+      }
+    },
+    {
+      "now": "1795834800",
+      "action": {"type": "ClaimRent", "user": "bob", "p": "2", "i": "4096"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "period[2].pool": "4500001",
+          "period[2].entitlement": "200000",
+          "config.ledger.treasury": "1309500",
+          "config.ledger.eventPool": "9914130"
+        },
+        "events": [
+          {"type": "RentClaimed", "user": "bob", "amount": "75000"}
+        ]
+      },
+      "notes": "sumTop 5_000_001: take floor(500_000.1) = 500_000, pool 4_500_001; entitlement floor(4_500_001*160/3600) = floor(200_000.04); bob floor(75_000.02); eventPool 5_614_129 + 4_300_001"
+    },
+    {
+      "now": "1795834800",
+      "action": {"type": "ClaimRent", "user": "dave", "p": "2", "i": "4097"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "period[2].claimedTotal": "200000"
+        },
+        "events": [
+          {"type": "RentClaimed", "user": "dave", "amount": "125000"}
+        ]
+      },
+      "notes": "floor(4_500_001*100/3600) = floor(125_000.03)"
+    },
+    {
+      "now": "1795834800",
+      "action": {"type": "Sweep", "p": "2"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "period[2].swept": true,
+          "config.ledger.eventPool": "9914130"
+        },
+        "events": [
+          {"type": "PeriodSwept", "amount": "0"}
+        ]
+      }
+    },
+    {
+      "now": "1795834800",
+      "action": {"type": "WithdrawRefund", "user": "alice"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "player[alice].refundAmount": "0"
+        }
+      }
+    },
+    {
+      "now": "1795834800",
+      "action": {"type": "WithdrawRefund", "user": "bob"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "player[bob].refundAmount": "0"
+        }
+      }
+    },
+    {
+      "now": "1795834800",
+      "action": {"type": "WithdrawRefund", "user": "carol"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "player[carol].refundAmount": "0"
+        }
+      }
+    },
+    {
+      "now": "1795834800",
+      "action": {"type": "WithdrawRefund", "user": "dave"},
+      "expect": {"ok": false, "error": "NothingToRefund"}
+    },
+    {
+      "now": "1795834800",
+      "action": {"type": "WithdrawTreasury", "user": "admin", "amount": "1309500"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "config.ledger.treasury": "0",
+          "config.ledger.eventPool": "9914130",
+          "escrow": "9914130",
+          "wallet[alice]": "47580212",
+          "wallet[bob]": "46075000",
+          "wallet[carol]": "46962137",
+          "wallet[dave]": "48159021",
+          "wallet[admin]": "1309500",
+          "period[1].swept": true,
+          "period[2].swept": true
+        }
+      },
+      "notes": "everything owed is paid; escrow holds exactly the event pool"
+    }
+  ]
+}

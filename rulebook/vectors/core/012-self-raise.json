@@ -1,0 +1,113 @@
+{
+  "name": "the top bidder can raise their own bid",
+  "description": "Nothing exempts the top bidder from the raise rule. A self-raise credits the bidder's own old top to their refund balance and does not add a distinct bidder (CONTRACT Bid effects). No lastObs. Alice: 1_000_000 -> 1_100_000 (raise 1000) -> 1_210_000 (still 1 bidder, raise 1000). Bob: 1_210_000*1.1 = 1_331_000 (count 1). Alice again: count 2 -> raise 875: 1_331_000*10875 = 14_474_625_000 -> 1_447_462.5 -> 1_447_463; alice already listed, count stays 2. End: refunds alice 1_000_000+1_100_000+1_210_000 = 3_310_000, bob 1_331_000; sumTop 1_447_463; escrow 6_088_463.",
+  "rulebook": "1.0.0",
+  "params": "solana-devnet",
+  "covers": ["Bid", "self-raise", "BidTooLow", "invariant-3"],
+  "steps": [
+    {
+      "now": "1795824000",
+      "action": {"type": "Initialize", "admin": "admin", "athBandSeed": "4100"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "alice", "amount": "100000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "bob", "amount": "100000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "alice"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "bob"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "OpenPeriod", "p": "1"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "alice", "p": "1", "i": "4096", "amount": "1000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "alice", "p": "1", "i": "4096", "amount": "1099999"},
+      "expect": {"ok": false, "error": "BidTooLow"}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "alice", "p": "1", "i": "4096", "amount": "1100000"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "player[alice].refundAmount": "1000000",
+          "slot[1,4096].bidderCount": "1",
+          "period[1].sumTop": "1100000",
+          "wallet[alice]": "97900000",
+          "escrow": "2100000"
+        },
+        "events": [
+          {"type": "BidPlaced", "user": "alice", "amount": "1100000", "refunded": "alice", "refundAmount": "1000000"}
+        ]
+      }
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "alice", "p": "1", "i": "4096", "amount": "1210000"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "player[alice].refundAmount": "2100000",
+          "slot[1,4096].bidderCount": "1",
+          "period[1].sumTop": "1210000",
+          "wallet[alice]": "96690000",
+          "escrow": "3310000"
+        }
+      }
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "bob", "p": "1", "i": "4096", "amount": "1331000"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "player[alice].refundAmount": "3310000",
+          "slot[1,4096].bidderCount": "2",
+          "escrow": "4641000"
+        }
+      }
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "alice", "p": "1", "i": "4096", "amount": "1447462"},
+      "expect": {"ok": false, "error": "BidTooLow"}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "alice", "p": "1", "i": "4096", "amount": "1447463"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4096].topBidder": "alice",
+          "slot[1,4096].bidderCount": "2",
+          "player[bob].refundAmount": "1331000",
+          "player[alice].refundAmount": "3310000",
+          "period[1].sumTop": "1447463",
+          "wallet[alice]": "95242537",
+          "escrow": "6088463"
+        }
+      }
+    }
+  ]
+}

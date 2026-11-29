@@ -1,0 +1,93 @@
+{
+  "name": "first bid must be at least minBid",
+  "description": "CONTRACT Bid check 8: a slot with no top bid needs amount >= minBid (1_000_000). BelowMinBid comes before InsufficientFunds (check 8 before 9): erin has an empty wallet and still gets BelowMinBid. Effects of a first bid: wallet pays amount into escrow, sumTop += amount - 0, bidSlotCount += 1, bidderCount = 1. A first bid may be any amount above minBid.",
+  "rulebook": "1.0.0",
+  "params": "solana-devnet",
+  "covers": ["Bid", "BelowMinBid", "check-order", "BidPlaced"],
+  "steps": [
+    {
+      "now": "1795824000",
+      "action": {"type": "Initialize", "admin": "admin", "athBandSeed": "4100"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "alice", "amount": "100000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "bob", "amount": "100000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "alice"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "bob"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "erin"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "OpenPeriod", "p": "1"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "alice", "p": "1", "i": "4096", "amount": "999999"},
+      "expect": {"ok": false, "error": "BelowMinBid"}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "erin", "p": "1", "i": "4096", "amount": "999999"},
+      "expect": {"ok": false, "error": "BelowMinBid"},
+      "notes": "also InsufficientFunds (wallet 0); check 8 first"
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "alice", "p": "1", "i": "4096", "amount": "1000000"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4096].topBidder": "alice",
+          "slot[1,4096].topBid": "1000000",
+          "slot[1,4096].bidderCount": "1",
+          "slot[1,4096].locked": false,
+          "slot[1,4096].secs": "0",
+          "slot[1,4096].claimed": false,
+          "period[1].sumTop": "1000000",
+          "period[1].bidSlotCount": "1",
+          "wallet[alice]": "99000000",
+          "escrow": "1000000"
+        },
+        "events": [
+          {"type": "BidPlaced", "user": "alice", "p": "1", "i": "4096", "amount": "1000000", "refunded": null, "refundAmount": "0"}
+        ]
+      },
+      "notes": "exactly minBid; wallet 100_000_000 - 1_000_000 = 99_000_000"
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "bob", "p": "1", "i": "4097", "amount": "7500000"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4097].topBid": "7500000",
+          "period[1].sumTop": "8500000",
+          "period[1].bidSlotCount": "2",
+          "wallet[bob]": "92500000",
+          "escrow": "8500000"
+        }
+      },
+      "notes": "sumTop 1_000_000 + 7_500_000 = 8_500_000; second slot with a bid"
+    }
+  ]
+}

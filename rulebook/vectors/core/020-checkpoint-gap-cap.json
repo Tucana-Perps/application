@@ -1,0 +1,102 @@
+{
+  "name": "gap cap: at most maxGapSecs (60) of an interval are credited",
+  "description": "Times: genesis 1795824000, periodLen 3600, so T(0)=1795824000, T(1)=1795827600, T(2)=1795831200, T(3)=1795834800. CONTRACT Checkpoint: only the first maxGapSecs = 60 seconds of [lastObs.time, obs.time) are credited; the rest is gap and is not recorded anywhere. Intervals: exactly 60 -> 60; 61 -> 60; 1000 -> 60; 59 -> 59; 120 in an unowned band -> 60 unowned. alice owns (1,4096). Totals: alice 60+60+60+59 = 239, unowned 60.",
+  "rulebook": "1.0.0",
+  "params": "solana-devnet",
+  "covers": ["Checkpoint", "gap-cap", "invariant-2"],
+  "steps": [
+    {
+      "now": "1795824000",
+      "action": {"type": "Initialize", "admin": "admin", "athBandSeed": "4100"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "alice", "amount": "10000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "alice"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "OpenPeriod", "p": "1"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "alice", "p": "1", "i": "4096", "amount": "1000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795827600",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795827600"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "config.lastObs.time": "1795827600"
+        }
+      }
+    },
+    {
+      "now": "1795827660",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795827660"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4096].secs": "60"
+        }
+      },
+      "notes": "interval exactly 60: all credited"
+    },
+    {
+      "now": "1795827721",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795827721"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4096].secs": "120",
+          "period[1].ownedSecs": "120"
+        }
+      },
+      "notes": "interval 61: 60 credited, 1 s is gap"
+    },
+    {
+      "now": "1795828721",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795828721"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4096].secs": "180"
+        }
+      },
+      "notes": "interval 1000: 60 credited"
+    },
+    {
+      "now": "1795828780",
+      "action": {"type": "Checkpoint", "obs": {"price": "6012000000000", "time": "1795828780"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4096].secs": "239"
+        }
+      },
+      "notes": "interval 59: all credited"
+    },
+    {
+      "now": "1795828900",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795828900"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "period[1].unownedSecs": "60",
+          "period[1].ownedSecs": "239",
+          "slot[1,4096].secs": "239"
+        }
+      },
+      "notes": "interval 120 in band 4098 (no slot): 60 unowned"
+    }
+  ]
+}

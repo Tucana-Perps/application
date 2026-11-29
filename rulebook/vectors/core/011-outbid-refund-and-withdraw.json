@@ -1,0 +1,114 @@
+{
+  "name": "outbid bid is credited to the refund balance and pulled once",
+  "description": "CONTRACT Bid effects: the previous top bidder's refundAmount += oldTop and sumTop += amount - oldTop. CONTRACT WithdrawRefund: NotRegistered, then NothingToRefund if 0; pays refundAmount and zeroes it. No lastObs, 1 bidder: min raise 1_000_000*1.1 = 1_100_000. Alice is outbid on two slots, so her refund accumulates to 2_000_000. End: escrow 2_200_000 = sumTop 2_200_000.",
+  "rulebook": "1.0.0",
+  "params": "solana-devnet",
+  "covers": ["Bid", "refund", "WithdrawRefund", "NothingToRefund", "NotRegistered", "BidPlaced", "invariant-3"],
+  "steps": [
+    {
+      "now": "1795824000",
+      "action": {"type": "Initialize", "admin": "admin", "athBandSeed": "4100"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "alice", "amount": "100000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "bob", "amount": "100000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "alice"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "bob"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "OpenPeriod", "p": "1"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "alice", "p": "1", "i": "4096", "amount": "1000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "bob", "p": "1", "i": "4096", "amount": "1100000"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "player[alice].refundAmount": "1000000",
+          "wallet[alice]": "99000000",
+          "wallet[bob]": "98900000",
+          "escrow": "2100000",
+          "period[1].sumTop": "1100000",
+          "period[1].bidSlotCount": "1",
+          "slot[1,4096].bidderCount": "2",
+          "slot[1,4096].topBidder": "bob"
+        },
+        "events": [
+          {"type": "BidPlaced", "user": "bob", "p": "1", "i": "4096", "amount": "1100000", "refunded": "alice", "refundAmount": "1000000"}
+        ]
+      },
+      "notes": "sumTop = 1_000_000 + (1_100_000 - 1_000_000)"
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "alice", "p": "1", "i": "4097", "amount": "1000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "bob", "p": "1", "i": "4097", "amount": "1100000"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "player[alice].refundAmount": "2000000",
+          "escrow": "4200000",
+          "period[1].sumTop": "2200000"
+        }
+      }
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "WithdrawRefund", "user": "alice"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "wallet[alice]": "100000000",
+          "player[alice].refundAmount": "0",
+          "escrow": "2200000"
+        },
+        "events": [
+          {"type": "RefundWithdrawn", "user": "alice", "amount": "2000000"}
+        ]
+      },
+      "notes": "98_000_000 + 2_000_000"
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "WithdrawRefund", "user": "alice"},
+      "expect": {"ok": false, "error": "NothingToRefund"}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "WithdrawRefund", "user": "bob"},
+      "expect": {"ok": false, "error": "NothingToRefund"},
+      "notes": "registered, never outbid"
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "WithdrawRefund", "user": "dave"},
+      "expect": {"ok": false, "error": "NotRegistered"}
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "name": "bid before the open window (clock set back)",
+  "description": "CONTRACT Bid check 6: OutsideOpenWindow if now < T(p) - openAheadPeriods*periodLen. OpenPeriod enforces the same lower bound, so with a clock that never goes back this check is unreachable once check 4 (PeriodNotOpen) has passed. This vector sets the clock back by one second after opening, which every harness must support (it sets the clock to each step's now exactly). T(30) = 1795932000, earliest = 1795932000 - 86400 = 1795845600.",
+  "rulebook": "1.0.0",
+  "params": "solana-devnet",
+  "covers": ["Bid", "OutsideOpenWindow", "clock-rewind"],
+  "steps": [
+    {
+      "now": "1795845600",
+      "action": {"type": "Initialize", "admin": "admin", "athBandSeed": "4100"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795845600",
+      "action": {"type": "Fund", "user": "alice", "amount": "10000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795845600",
+      "action": {"type": "Register", "user": "alice"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795845600",
+      "action": {"type": "OpenPeriod", "p": "30"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795845599",
+      "action": {"type": "Bid", "user": "alice", "p": "30", "i": "4096", "amount": "1000000"},
+      "expect": {"ok": false, "error": "OutsideOpenWindow"},
+      "notes": "clock set back to one second before the window"
+    },
+    {
+      "now": "1795845600",
+      "action": {"type": "Bid", "user": "alice", "p": "30", "i": "4096", "amount": "1000000"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[30,4096].topBidder": "alice",
+          "period[30].sumTop": "1000000"
+        }
+      },
+      "notes": "first second of the window"
+    }
+  ]
+}

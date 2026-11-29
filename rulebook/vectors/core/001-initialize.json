@@ -1,0 +1,40 @@
+{
+  "name": "initialize sets config once",
+  "description": "CONTRACT Initialize: sets athBand = athBandSeed, lastObs = null, ledger zero, paused = false. A second Initialize fails with AlreadyInitialized and changes nothing (CONTRACT Conventions: a rejected action changes nothing), so athBand is still the first seed afterwards.",
+  "rulebook": "1.0.0",
+  "params": "solana-devnet",
+  "covers": ["Initialize", "AlreadyInitialized"],
+  "steps": [
+    {
+      "now": "1795824000",
+      "action": {"type": "Initialize", "admin": "admin", "athBandSeed": "4100"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "config.athBand": "4100",
+          "config.paused": false,
+          "config.ledger.treasury": "0",
+          "config.ledger.eventPool": "0",
+          "escrow": "0"
+        }
+      }
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Initialize", "admin": "admin", "athBandSeed": "5000"},
+      "expect": {"ok": false, "error": "AlreadyInitialized"}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "alice"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "config.athBand": "4100",
+          "player[alice].refundAmount": "0"
+        }
+      },
+      "notes": "Any later action shows the seed from the first Initialize is unchanged."
+    }
+  ]
+}

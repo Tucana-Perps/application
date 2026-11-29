@@ -1,0 +1,82 @@
+{
+  "name": "band edges from the exact integer algorithm",
+  "description": "CONTRACT Bands: lower(i) = floor(P0 * pow(i) / S) with fixed-point pow by squaring (floor at each step). band(price) is undefined below lower(0) and at or above lower(9216). Values from that algorithm: lower(0) = 100000000000; lower(4048) = 5716703084145 (the exact real P0*1.001^4048 floors to ...146, so an implementation that is not bit-exact puts this price in band 4047); lower(9216) = 1001055254110890 (exact real floors to ...891, so a non-exact implementation would accept this price as band 9215). athBandSeed = 9215 so no BandsUnlocked event is involved.",
+  "rulebook": "1.0.0",
+  "params": "solana-devnet",
+  "covers": ["Checkpoint", "PriceOutOfRange", "band-exact-lower", "bands"],
+  "steps": [
+    {
+      "now": "1795828000",
+      "action": {"type": "Initialize", "admin": "admin", "athBandSeed": "9215"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795828000",
+      "action": {"type": "Checkpoint", "obs": {"price": "99999999999", "time": "1795828000"}},
+      "expect": {"ok": false, "error": "PriceOutOfRange"},
+      "notes": "lower(0) - 1"
+    },
+    {
+      "now": "1795828000",
+      "action": {"type": "Checkpoint", "obs": {"price": "100000000000", "time": "1795828000"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "config.lastObs.band": "0"
+        }
+      },
+      "notes": "exactly lower(0)"
+    },
+    {
+      "now": "1795828001",
+      "action": {"type": "Checkpoint", "obs": {"price": "5716703084144", "time": "1795828001"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "config.lastObs.band": "4047"
+        }
+      },
+      "notes": "lower(4048) - 1"
+    },
+    {
+      "now": "1795828002",
+      "action": {"type": "Checkpoint", "obs": {"price": "5716703084145", "time": "1795828002"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "config.lastObs.band": "4048"
+        }
+      },
+      "notes": "exactly lower(4048)"
+    },
+    {
+      "now": "1795828003",
+      "action": {"type": "Checkpoint", "obs": {"price": "1001055254110889", "time": "1795828003"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "config.lastObs.band": "9215"
+        }
+      },
+      "notes": "lower(9216) - 1"
+    },
+    {
+      "now": "1795828004",
+      "action": {"type": "Checkpoint", "obs": {"price": "1001055254110890", "time": "1795828004"}},
+      "expect": {"ok": false, "error": "PriceOutOfRange"},
+      "notes": "exactly lower(9216)"
+    },
+    {
+      "now": "1795828004",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795828004"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "config.lastObs.band": "4096",
+          "config.lastObs.time": "1795828004",
+          "config.athBand": "9215"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,115 @@
+{
+  "name": "frontier bands unlock when price first reaches them",
+  "description": "Times: genesis 1795824000, periodLen 3600, so T(0)=1795824000, T(1)=1795827600, T(2)=1795831200, T(3)=1795834800. CONTRACT Checkpoint: if band(price) > athBand, athBand = band(price) and BandsUnlocked { fromBand: old + 1, toBand: new } is emitted; a jump through several bands unlocks them all (spec 6). athBand never decreases (invariant 5); a price in band == athBand changes nothing. alice wins frontier slot (1,4105) before it unlocks (spec 6) and earns the 25 s price spends in it. Credits: 10 s band 4096 (unowned), 10 s band 4100 (unowned), 25 s band 4105 (alice), 5 s band 4090 (unowned), 5 s band 4106 (unowned): owned 25, unowned 30.",
+  "rulebook": "1.0.0",
+  "params": "solana-devnet",
+  "covers": ["Checkpoint", "frontier", "BandsUnlocked", "invariant-5"],
+  "steps": [
+    {
+      "now": "1795824000",
+      "action": {"type": "Initialize", "admin": "admin", "athBandSeed": "4100"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "alice", "amount": "10000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "alice"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "OpenPeriod", "p": "1"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "alice", "p": "1", "i": "4105", "amount": "1000000"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4105].topBidder": "alice"
+        }
+      },
+      "notes": "band 4105 > athBand 4100: frontier, still biddable"
+    },
+    {
+      "now": "1795827600",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795827600"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "config.athBand": "4100"
+        }
+      }
+    },
+    {
+      "now": "1795827610",
+      "action": {"type": "Checkpoint", "obs": {"price": "6024000000000", "time": "1795827610"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "config.athBand": "4100"
+        }
+      },
+      "notes": "band 4100 == athBand: no unlock"
+    },
+    {
+      "now": "1795827620",
+      "action": {"type": "Checkpoint", "obs": {"price": "6055000000000", "time": "1795827620"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "config.athBand": "4105"
+        },
+        "events": [
+          {"type": "BandsUnlocked", "fromBand": "4101", "toBand": "4105"}
+        ]
+      },
+      "notes": "jump of 5 bands unlocks 4101..4105"
+    },
+    {
+      "now": "1795827645",
+      "action": {"type": "Checkpoint", "obs": {"price": "5964000000000", "time": "1795827645"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "config.athBand": "4105",
+          "slot[1,4105].secs": "25"
+        }
+      },
+      "notes": "price drops: athBand stays 4105; 25 s credited to the frontier slot"
+    },
+    {
+      "now": "1795827650",
+      "action": {"type": "Checkpoint", "obs": {"price": "6060000000000", "time": "1795827650"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "config.athBand": "4106"
+        },
+        "events": [
+          {"type": "BandsUnlocked", "fromBand": "4106", "toBand": "4106"}
+        ]
+      }
+    },
+    {
+      "now": "1795827655",
+      "action": {"type": "Checkpoint", "obs": {"price": "6085000000000", "time": "1795827655"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "config.athBand": "4110",
+          "period[1].ownedSecs": "25",
+          "period[1].unownedSecs": "30"
+        },
+        "events": [
+          {"type": "BandsUnlocked", "fromBand": "4107", "toBand": "4110"}
+        ]
+      }
+    }
+  ]
+}

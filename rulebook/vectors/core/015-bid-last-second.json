@@ -1,0 +1,114 @@
+{
+  "name": "bid at T-1 is accepted, bid at T is rejected",
+  "description": "Times: genesis 1795824000, periodLen 3600, so T(0)=1795824000, T(1)=1795827600, T(2)=1795831200, T(3)=1795834800. Spec 4.1/4.2 and CONTRACT Bid check 5: AuctionClosed if now >= T(p); there is no anti-snipe extension, so a bid in the last second wins. Invariant 4: no slot of period p accepts a bid at or after T(p), for existing and fresh slots alike. Period 2's auctions are still open at T(1).",
+  "rulebook": "1.0.0",
+  "params": "solana-devnet",
+  "covers": ["Bid", "AuctionClosed", "last-second", "invariant-4"],
+  "steps": [
+    {
+      "now": "1795824000",
+      "action": {"type": "Initialize", "admin": "admin", "athBandSeed": "4100"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "alice", "amount": "10000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "bob", "amount": "10000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "carol", "amount": "10000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "alice"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "bob"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "carol"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "OpenPeriod", "p": "1"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "OpenPeriod", "p": "2"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795827599",
+      "action": {"type": "Bid", "user": "alice", "p": "1", "i": "4096", "amount": "1000000"},
+      "expect": {"ok": true},
+      "notes": "now = T(1) - 1"
+    },
+    {
+      "now": "1795827599",
+      "action": {"type": "Bid", "user": "bob", "p": "1", "i": "4096", "amount": "1100000"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4096].topBidder": "bob"
+        }
+      },
+      "notes": "same last second"
+    },
+    {
+      "now": "1795827600",
+      "action": {"type": "Bid", "user": "carol", "p": "1", "i": "4096", "amount": "5000000"},
+      "expect": {"ok": false, "error": "AuctionClosed"},
+      "notes": "now = T(1)"
+    },
+    {
+      "now": "1795827600",
+      "action": {"type": "Bid", "user": "carol", "p": "1", "i": "4097", "amount": "1000000"},
+      "expect": {"ok": false, "error": "AuctionClosed"},
+      "notes": "fresh slot, now = T(1)"
+    },
+    {
+      "now": "1795827600",
+      "action": {"type": "Bid", "user": "carol", "p": "2", "i": "4096", "amount": "1000000"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "period[2].sumTop": "1000000"
+        }
+      },
+      "notes": "period 2 closes at T(2)"
+    },
+    {
+      "now": "1795829400",
+      "action": {"type": "Bid", "user": "carol", "p": "1", "i": "4096", "amount": "5000000"},
+      "expect": {"ok": false, "error": "AuctionClosed"}
+    },
+    {
+      "now": "1795829400",
+      "action": {"type": "WithdrawRefund", "user": "alice"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4096].topBidder": "bob",
+          "slot[1,4096].topBid": "1100000",
+          "period[1].sumTop": "1100000",
+          "wallet[alice]": "10000000",
+          "escrow": "2100000"
+        }
+      },
+      "notes": "bob won with the T-1 bid; escrow 1_100_000 (p1) + 1_000_000 (p2)"
+    }
+  ]
+}

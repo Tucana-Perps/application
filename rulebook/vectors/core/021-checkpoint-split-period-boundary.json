@@ -1,0 +1,94 @@
+{
+  "name": "credited time is split at period boundaries",
+  "description": "Times: genesis 1795824000, periodLen 3600, so T(0)=1795824000, T(1)=1795827600, T(2)=1795831200, T(3)=1795834800. CONTRACT Checkpoint: the credited part is split at period boundaries and each piece goes to its own period's slot (q, b). alice owns (1,4096) and (2,4096); period 3 is open with no bid on 4096. CP at T(2)-20 then T(2)+15: 35 s, 20 to period 1, 15 to period 2. CP at T(3)-40: interval 3545, the first 60 s [T(2)+15, T(2)+75) all in period 2. CP at T(3)+50: interval 90, the first 60 s [T(3)-40, T(3)+20) split 40 to period 2 and 20 to period 3 (unowned). Totals: period 1 owned 20; period 2 owned 15+60+40 = 115; period 3 unowned 20.",
+  "rulebook": "1.0.0",
+  "params": "solana-devnet",
+  "covers": ["Checkpoint", "period-split", "gap-cap"],
+  "steps": [
+    {
+      "now": "1795824000",
+      "action": {"type": "Initialize", "admin": "admin", "athBandSeed": "4100"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "alice", "amount": "10000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "alice"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "OpenPeriod", "p": "1"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "OpenPeriod", "p": "2"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "OpenPeriod", "p": "3"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "alice", "p": "1", "i": "4096", "amount": "1000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "alice", "p": "2", "i": "4096", "amount": "1000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795831180",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795831180"}},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795831215",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795831215"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4096].secs": "20",
+          "slot[2,4096].secs": "15",
+          "period[1].ownedSecs": "20",
+          "period[2].ownedSecs": "15"
+        }
+      }
+    },
+    {
+      "now": "1795834760",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795834760"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[2,4096].secs": "75",
+          "period[2].ownedSecs": "75"
+        }
+      }
+    },
+    {
+      "now": "1795834850",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795834850"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[2,4096].secs": "115",
+          "period[2].ownedSecs": "115",
+          "period[3].unownedSecs": "20",
+          "period[3].ownedSecs": "0",
+          "slot[1,4096].secs": "20",
+          "period[1].ownedSecs": "20",
+          "period[1].unownedSecs": "0"
+        }
+      }
+    }
+  ]
+}

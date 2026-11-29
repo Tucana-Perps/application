@@ -1,0 +1,64 @@
+{
+  "name": "the top bidder can lock their own slot",
+  "description": "Spec 4.3: anyone can lock, including the current top bidder. CONTRACT Lock effects: the previous top bidder's refund goes up by oldTop, here the locker themselves. Top 1_000_000: L = 1_200_000, F = 60_000. alice wallet 100_000_000 - 1_000_000 - 1_260_000 = 97_740_000; escrow 2_260_000 = refund 1_000_000 + sumTop 1_200_000 + treasury 60_000.",
+  "rulebook": "1.0.0",
+  "params": "solana-devnet",
+  "covers": ["Lock", "self-lock", "invariant-3"],
+  "steps": [
+    {
+      "now": "1795824000",
+      "action": {"type": "Initialize", "admin": "admin", "athBandSeed": "4100"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "alice", "amount": "100000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "alice"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "OpenPeriod", "p": "1"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "alice", "p": "1", "i": "4096", "amount": "1000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795827300",
+      "action": {"type": "Lock", "user": "alice", "p": "1", "i": "4096", "maxCost": "1260000"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4096].topBidder": "alice",
+          "slot[1,4096].topBid": "1200000",
+          "slot[1,4096].locked": true,
+          "slot[1,4096].bidderCount": "1",
+          "player[alice].refundAmount": "1000000",
+          "period[1].sumTop": "1200000",
+          "config.ledger.treasury": "60000",
+          "wallet[alice]": "97740000",
+          "escrow": "2260000"
+        }
+      }
+    },
+    {
+      "now": "1795827300",
+      "action": {"type": "WithdrawRefund", "user": "alice"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "wallet[alice]": "98740000",
+          "player[alice].refundAmount": "0",
+          "escrow": "1260000"
+        }
+      }
+    }
+  ]
+}

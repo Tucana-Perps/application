@@ -1,0 +1,64 @@
+{
+  "name": "non-positive oracle answer is rejected first",
+  "description": "CONTRACT Checkpoint: the adapter's checks come first on-chain; in the engine they surface as OracleBadAnswer when price <= 0. Read literally, OracleBadAnswer precedes Paused, OracleStale, OracleNotNewer and PriceOutOfRange (a price of 0 is also below lower(0)). Negative prices are possible because Chainlink answers are signed. After the rejections the first good checkpoint is still the first observation (rejected actions change nothing).",
+  "rulebook": "1.0.0",
+  "params": "solana-devnet",
+  "covers": ["Checkpoint", "OracleBadAnswer", "check-order"],
+  "steps": [
+    {
+      "now": "1795828000",
+      "action": {"type": "Initialize", "admin": "admin", "athBandSeed": "4100"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795828000",
+      "action": {"type": "Checkpoint", "obs": {"price": "0", "time": "1795828000"}},
+      "expect": {"ok": false, "error": "OracleBadAnswer"},
+      "notes": "also PriceOutOfRange"
+    },
+    {
+      "now": "1795828000",
+      "action": {"type": "Checkpoint", "obs": {"price": "-100000000", "time": "1795828000"}},
+      "expect": {"ok": false, "error": "OracleBadAnswer"},
+      "notes": "negative answer"
+    },
+    {
+      "now": "1795828000",
+      "action": {"type": "Checkpoint", "obs": {"price": "0", "time": "1795827900"}},
+      "expect": {"ok": false, "error": "OracleBadAnswer"},
+      "notes": "also OracleStale (age 100)"
+    },
+    {
+      "now": "1795828000",
+      "action": {"type": "SetPaused", "user": "admin", "paused": true},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795828000",
+      "action": {"type": "Checkpoint", "obs": {"price": "0", "time": "1795828000"}},
+      "expect": {"ok": false, "error": "OracleBadAnswer"},
+      "notes": "also Paused: adapter checks come before check 1 (literal reading, see README ambiguities)"
+    },
+    {
+      "now": "1795828000",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795828000"}},
+      "expect": {"ok": false, "error": "Paused"}
+    },
+    {
+      "now": "1795828000",
+      "action": {"type": "SetPaused", "user": "admin", "paused": false},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795828000",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795828000"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "config.lastObs.band": "4096",
+          "config.lastObs.time": "1795828000"
+        }
+      }
+    }
+  ]
+}

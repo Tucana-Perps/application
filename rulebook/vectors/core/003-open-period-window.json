@@ -1,0 +1,66 @@
+{
+  "name": "open period window boundaries and check order",
+  "description": "Times: genesis 1795824000, periodLen 3600, so T(0)=1795824000, T(1)=1795827600, T(2)=1795831200, T(3)=1795834800. CONTRACT OpenPeriod: PeriodAlreadyOpen first, then OutsideOpenWindow unless T(p) - openAheadPeriods*periodLen <= now < T(p) + periodLen. openAheadPeriods*periodLen = 24*3600 = 86400. Period 30: T(30) = 1795824000 + 30*3600 = 1795932000, earliest open = 1795932000 - 86400 = 1795845600. Period 5: T(5) = 1795842000, window ends at T(5)+3600 = 1795845600 (exclusive). Period 6: T(6) = 1795845600, last allowed second T(6)+3599 = 1795849199.",
+  "rulebook": "1.0.0",
+  "params": "solana-devnet",
+  "covers": ["OpenPeriod", "OutsideOpenWindow", "PeriodAlreadyOpen", "check-order"],
+  "steps": [
+    {
+      "now": "1795845599",
+      "action": {"type": "Initialize", "admin": "admin", "athBandSeed": "4100"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795845599",
+      "action": {"type": "OpenPeriod", "p": "30"},
+      "expect": {"ok": false, "error": "OutsideOpenWindow"},
+      "notes": "one second before T(30) - 86400"
+    },
+    {
+      "now": "1795845600",
+      "action": {"type": "OpenPeriod", "p": "30"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "period[30].sumTop": "0",
+          "period[30].ownedSecs": "0",
+          "period[30].unownedSecs": "0",
+          "period[30].bidSlotCount": "0",
+          "period[30].claimedCount": "0",
+          "period[30].claimedTotal": "0",
+          "period[30].settled": false,
+          "period[30].swept": false
+        }
+      },
+      "notes": "exactly T(30) - 86400: allowed, creates an empty Period"
+    },
+    {
+      "now": "1795845600",
+      "action": {"type": "OpenPeriod", "p": "5"},
+      "expect": {"ok": false, "error": "OutsideOpenWindow"},
+      "notes": "now = T(5) + periodLen: period 5 is over"
+    },
+    {
+      "now": "1795849199",
+      "action": {"type": "OpenPeriod", "p": "6"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "period[6].sumTop": "0"
+        }
+      },
+      "notes": "now = T(6) + 3599: last second of period 6, still allowed"
+    },
+    {
+      "now": "1795849200",
+      "action": {"type": "OpenPeriod", "p": "6"},
+      "expect": {"ok": false, "error": "PeriodAlreadyOpen"},
+      "notes": "period 6 is open AND now = T(6)+3600 is outside its window: check 1 (PeriodAlreadyOpen) wins"
+    },
+    {
+      "now": "1795849200",
+      "action": {"type": "OpenPeriod", "p": "30"},
+      "expect": {"ok": false, "error": "PeriodAlreadyOpen"}
+    }
+  ]
+}

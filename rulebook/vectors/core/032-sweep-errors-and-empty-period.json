@@ -1,0 +1,141 @@
+{
+  "name": "sweep checks; an empty period settles on sweep",
+  "description": "Times: genesis 1795824000, periodLen 3600, so T(0)=1795824000, T(1)=1795827600, T(2)=1795831200, T(3)=1795834800. CONTRACT Sweep checks: 1 PeriodNotOpen, 2 PeriodNotCovered, 3 AlreadySwept, 4 SweepNotAllowed unless claimedCount == bidSlotCount. Effects: settle if needed, eventPool += entitlement - claimedTotal, swept = true. Period 1: alice 60 s; sumTop 1_000_000 -> take 100_000, pool 900_000, entitlement floor(900_000*60/3600) = 15_000. Period 2 has no bids (bidSlotCount 0), so Sweep itself settles it with take 0, pool 0, entitlement 0. End: escrow 1_000_000 - 15_000 = 985_000 = treasury 100_000 + eventPool 885_000.",
+  "rulebook": "1.0.0",
+  "params": "solana-devnet",
+  "covers": ["Sweep", "PeriodNotOpen", "PeriodNotCovered", "SweepNotAllowed", "AlreadySwept", "empty-period", "check-order", "invariant-3"],
+  "steps": [
+    {
+      "now": "1795824000",
+      "action": {"type": "Initialize", "admin": "admin", "athBandSeed": "4100"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "alice", "amount": "10000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "alice"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "OpenPeriod", "p": "1"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "OpenPeriod", "p": "2"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "alice", "p": "1", "i": "4096", "amount": "1000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795827610",
+      "action": {"type": "Sweep", "p": "5"},
+      "expect": {"ok": false, "error": "PeriodNotOpen"}
+    },
+    {
+      "now": "1795827610",
+      "action": {"type": "Sweep", "p": "1"},
+      "expect": {"ok": false, "error": "PeriodNotCovered"},
+      "notes": "no checkpoint yet; also SweepNotAllowed"
+    },
+    {
+      "now": "1795827610",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795827610"}},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795831205",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795831205"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4096].secs": "60"
+        }
+      },
+      "notes": "first 60 s of [T(1)+10, T(2)+5)"
+    },
+    {
+      "now": "1795831205",
+      "action": {"type": "Sweep", "p": "1"},
+      "expect": {"ok": false, "error": "SweepNotAllowed"},
+      "notes": "claimedCount 0 != bidSlotCount 1"
+    },
+    {
+      "now": "1795831205",
+      "action": {"type": "Sweep", "p": "2"},
+      "expect": {"ok": false, "error": "PeriodNotCovered"},
+      "notes": "period 2 ends at T(3)"
+    },
+    {
+      "now": "1795831205",
+      "action": {"type": "ClaimRent", "user": "alice", "p": "1", "i": "4096"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "period[1].entitlement": "15000",
+          "wallet[alice]": "9015000"
+        }
+      }
+    },
+    {
+      "now": "1795831205",
+      "action": {"type": "Sweep", "p": "1"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "period[1].swept": true,
+          "config.ledger.eventPool": "885000"
+        }
+      }
+    },
+    {
+      "now": "1795831205",
+      "action": {"type": "Sweep", "p": "1"},
+      "expect": {"ok": false, "error": "AlreadySwept"}
+    },
+    {
+      "now": "1795834800",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795834800"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "period[2].unownedSecs": "60"
+        }
+      }
+    },
+    {
+      "now": "1795834800",
+      "action": {"type": "Sweep", "p": "2"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "period[2].settled": true,
+          "period[2].swept": true,
+          "period[2].pool": "0",
+          "period[2].entitlement": "0",
+          "period[2].bidSlotCount": "0",
+          "config.ledger.treasury": "100000",
+          "config.ledger.eventPool": "885000",
+          "escrow": "985000"
+        },
+        "events": [
+          {"type": "PeriodSettled", "p": "2", "take": "0", "pool": "0", "entitlement": "0", "eventShare": "0"},
+          {"type": "PeriodSwept", "p": "2", "amount": "0"}
+        ]
+      }
+    },
+    {
+      "now": "1795834800",
+      "action": {"type": "Sweep", "p": "2"},
+      "expect": {"ok": false, "error": "AlreadySwept"}
+    }
+  ]
+}

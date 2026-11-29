@@ -1,0 +1,256 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://priceland.invalid/rulebook/vectors/schema.json",
+  "title": "PriceLand rulebook vector",
+  "description": "One vector file: a scenario of ordered actions with the expected outcome of each. Semantics are in rulebook/vectors/README.md and rulebook/CONTRACT.md.",
+  "type": "object",
+  "required": ["name", "description", "rulebook", "params", "steps"],
+  "additionalProperties": false,
+  "properties": {
+    "name": { "type": "string", "minLength": 1 },
+    "description": { "type": "string", "minLength": 1, "description": "The rule this vector proves, with spec/CONTRACT citations and the arithmetic behind non-obvious numbers." },
+    "rulebook": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$", "description": "Rulebook version the expectations were written for (rulebook/VERSION)." },
+    "params": {
+      "description": "Either the name of a file in rulebook/params (without .json) or an inline params object of the same shape.",
+      "oneOf": [
+        { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+        { "$ref": "#/$defs/paramsObject" }
+      ]
+    },
+    "paramOverrides": {
+      "description": "Optional: top-level params keys that replace the value from `params`. Nested objects (raise, bands) are replaced whole.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "genesis": { "$ref": "#/$defs/u64" },
+        "periodLen": { "$ref": "#/$defs/u64" },
+        "openAheadPeriods": { "$ref": "#/$defs/u64" },
+        "lockWindowSecs": { "$ref": "#/$defs/u64" },
+        "minBid": { "$ref": "#/$defs/u64" },
+        "raise": { "$ref": "#/$defs/raiseParams" },
+        "lockMultiplierBps": { "$ref": "#/$defs/u64" },
+        "lockFeeBps": { "$ref": "#/$defs/u64" },
+        "takeBps": { "$ref": "#/$defs/u64" },
+        "maxGapSecs": { "$ref": "#/$defs/u64" },
+        "maxStalenessSecs": { "$ref": "#/$defs/u64" },
+        "sweepDelaySecs": { "$ref": "#/$defs/u64" },
+        "bands": { "$ref": "#/$defs/bandParams" }
+      }
+    },
+    "covers": {
+      "description": "Optional tags: error names, action names and rule labels this vector exercises (used for the coverage table).",
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[A-Za-z0-9-]+$" },
+      "uniqueItems": true
+    },
+    "steps": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/step" } }
+  },
+  "$defs": {
+    "u64": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,19})$", "description": "Unsigned decimal string. The validator also checks it is <= 2^64-1." },
+    "signedInt": { "type": "string", "pattern": "^(0|-?[1-9][0-9]{0,38})$", "description": "Signed decimal string (oracle answers are signed)." },
+    "user": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$", "description": "A user name; \"admin\" is the admin." },
+    "raiseParams": {
+      "type": "object",
+      "required": ["maxRaiseBps", "bidderDiscountBps", "distanceDiscountBps"],
+      "additionalProperties": false,
+      "properties": {
+        "maxRaiseBps": { "$ref": "#/$defs/u64" },
+        "bidderDiscountBps": {
+          "type": "object",
+          "propertyNames": { "pattern": "^[1-9][0-9]*$" },
+          "additionalProperties": { "$ref": "#/$defs/u64" }
+        },
+        "distanceDiscountBps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["maxDistance", "bps"],
+            "additionalProperties": false,
+            "properties": { "maxDistance": { "$ref": "#/$defs/u64" }, "bps": { "$ref": "#/$defs/u64" } }
+          }
+        }
+      }
+    },
+    "bandParams": {
+      "type": "object",
+      "required": ["p0", "r", "scale", "bandCount"],
+      "additionalProperties": false,
+      "properties": {
+        "p0": { "$ref": "#/$defs/u64" },
+        "r": { "$ref": "#/$defs/u64" },
+        "scale": { "$ref": "#/$defs/u64" },
+        "bandCount": { "$ref": "#/$defs/u64" }
+      }
+    },
+    "paramsObject": {
+      "type": "object",
+      "required": ["genesis", "periodLen", "openAheadPeriods", "lockWindowSecs", "minBid", "raise", "lockMultiplierBps", "lockFeeBps", "takeBps", "maxGapSecs", "maxStalenessSecs", "sweepDelaySecs", "bands"],
+      "properties": {
+        "genesis": { "$ref": "#/$defs/u64" },
+        "periodLen": { "$ref": "#/$defs/u64" },
+        "openAheadPeriods": { "$ref": "#/$defs/u64" },
+        "lockWindowSecs": { "$ref": "#/$defs/u64" },
+        "minBid": { "$ref": "#/$defs/u64" },
+        "raise": { "$ref": "#/$defs/raiseParams" },
+        "lockMultiplierBps": { "$ref": "#/$defs/u64" },
+        "lockFeeBps": { "$ref": "#/$defs/u64" },
+        "takeBps": { "$ref": "#/$defs/u64" },
+        "maxGapSecs": { "$ref": "#/$defs/u64" },
+        "maxStalenessSecs": { "$ref": "#/$defs/u64" },
+        "sweepDelaySecs": { "$ref": "#/$defs/u64" },
+        "bands": { "$ref": "#/$defs/bandParams" }
+      }
+    },
+    "step": {
+      "type": "object",
+      "required": ["now", "action", "expect"],
+      "additionalProperties": false,
+      "properties": {
+        "now": { "$ref": "#/$defs/u64", "description": "Chain clock (Unix seconds) for this step. The harness sets the clock to exactly this value." },
+        "action": { "$ref": "#/$defs/action" },
+        "expect": { "$ref": "#/$defs/expect" },
+        "notes": { "type": "string", "description": "Why this outcome, with the arithmetic." }
+      }
+    },
+    "action": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": { "enum": ["Initialize", "Fund", "Register", "OpenPeriod", "Bid", "Lock", "Checkpoint", "ClaimRent", "WithdrawRefund", "Sweep", "WithdrawTreasury", "SetPaused"] }
+      },
+      "allOf": [
+        { "if": { "properties": { "type": { "const": "Initialize" } } }, "then": { "$ref": "#/$defs/actInitialize" } },
+        { "if": { "properties": { "type": { "const": "Fund" } } }, "then": { "$ref": "#/$defs/actFund" } },
+        { "if": { "properties": { "type": { "const": "Register" } } }, "then": { "$ref": "#/$defs/actRegister" } },
+        { "if": { "properties": { "type": { "const": "OpenPeriod" } } }, "then": { "$ref": "#/$defs/actOpenPeriod" } },
+        { "if": { "properties": { "type": { "const": "Bid" } } }, "then": { "$ref": "#/$defs/actBid" } },
+        { "if": { "properties": { "type": { "const": "Lock" } } }, "then": { "$ref": "#/$defs/actLock" } },
+        { "if": { "properties": { "type": { "const": "Checkpoint" } } }, "then": { "$ref": "#/$defs/actCheckpoint" } },
+        { "if": { "properties": { "type": { "const": "ClaimRent" } } }, "then": { "$ref": "#/$defs/actClaimRent" } },
+        { "if": { "properties": { "type": { "const": "WithdrawRefund" } } }, "then": { "$ref": "#/$defs/actWithdrawRefund" } },
+        { "if": { "properties": { "type": { "const": "Sweep" } } }, "then": { "$ref": "#/$defs/actSweep" } },
+        { "if": { "properties": { "type": { "const": "WithdrawTreasury" } } }, "then": { "$ref": "#/$defs/actWithdrawTreasury" } },
+        { "if": { "properties": { "type": { "const": "SetPaused" } } }, "then": { "$ref": "#/$defs/actSetPaused" } }
+      ]
+    },
+    "actInitialize": {
+      "required": ["type", "admin", "athBandSeed"], "additionalProperties": false,
+      "properties": { "type": true, "admin": { "$ref": "#/$defs/user" }, "athBandSeed": { "$ref": "#/$defs/u64" } }
+    },
+    "actFund": {
+      "required": ["type", "user", "amount"], "additionalProperties": false,
+      "properties": { "type": true, "user": { "$ref": "#/$defs/user" }, "amount": { "$ref": "#/$defs/u64" } }
+    },
+    "actRegister": {
+      "required": ["type", "user"], "additionalProperties": false,
+      "properties": { "type": true, "user": { "$ref": "#/$defs/user" } }
+    },
+    "actOpenPeriod": {
+      "required": ["type", "p"], "additionalProperties": false,
+      "properties": { "type": true, "p": { "$ref": "#/$defs/u64" } }
+    },
+    "actBid": {
+      "required": ["type", "user", "p", "i", "amount"], "additionalProperties": false,
+      "properties": { "type": true, "user": { "$ref": "#/$defs/user" }, "p": { "$ref": "#/$defs/u64" }, "i": { "$ref": "#/$defs/u64" }, "amount": { "$ref": "#/$defs/u64" } }
+    },
+    "actLock": {
+      "required": ["type", "user", "p", "i", "maxCost"], "additionalProperties": false,
+      "properties": { "type": true, "user": { "$ref": "#/$defs/user" }, "p": { "$ref": "#/$defs/u64" }, "i": { "$ref": "#/$defs/u64" }, "maxCost": { "$ref": "#/$defs/u64" } }
+    },
+    "actCheckpoint": {
+      "required": ["type", "obs"], "additionalProperties": false,
+      "properties": {
+        "type": true,
+        "obs": {
+          "type": "object", "required": ["price", "time"], "additionalProperties": false,
+          "properties": { "price": { "$ref": "#/$defs/signedInt" }, "time": { "$ref": "#/$defs/u64" } }
+        }
+      }
+    },
+    "actClaimRent": {
+      "required": ["type", "user", "p", "i"], "additionalProperties": false,
+      "properties": { "type": true, "user": { "$ref": "#/$defs/user" }, "p": { "$ref": "#/$defs/u64" }, "i": { "$ref": "#/$defs/u64" } }
+    },
+    "actWithdrawRefund": {
+      "required": ["type", "user"], "additionalProperties": false,
+      "properties": { "type": true, "user": { "$ref": "#/$defs/user" } }
+    },
+    "actSweep": {
+      "required": ["type", "p"], "additionalProperties": false,
+      "properties": { "type": true, "p": { "$ref": "#/$defs/u64" } }
+    },
+    "actWithdrawTreasury": {
+      "required": ["type", "user", "amount"], "additionalProperties": false,
+      "properties": { "type": true, "user": { "$ref": "#/$defs/user" }, "amount": { "$ref": "#/$defs/u64" } }
+    },
+    "actSetPaused": {
+      "required": ["type", "user", "paused"], "additionalProperties": false,
+      "properties": { "type": true, "user": { "$ref": "#/$defs/user" }, "paused": { "type": "boolean" } }
+    },
+    "errorName": {
+      "enum": ["AlreadyInitialized", "Unauthorized", "Paused", "AlreadyRegistered", "NotRegistered", "PeriodAlreadyOpen", "PeriodNotOpen", "OutsideOpenWindow", "InvalidBand", "AuctionClosed", "SlotLocked", "BelowMinBid", "BidTooLow", "InsufficientFunds", "NotInLockWindow", "NoTopBid", "LockCostExceedsMax", "OracleWrongAccount", "OracleWrongOwner", "OracleBadDecimals", "OracleBadAnswer", "OracleStale", "OracleNotNewer", "PriceOutOfRange", "PeriodNotCovered", "NotWinner", "AlreadyClaimed", "NothingToRefund", "AlreadySwept", "SweepNotAllowed", "InsufficientTreasury", "MathOverflow"]
+    },
+    "expect": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["ok"],
+          "additionalProperties": false,
+          "properties": {
+            "ok": { "const": true },
+            "state": { "$ref": "#/$defs/stateExpect" },
+            "events": { "type": "array", "items": { "$ref": "#/$defs/event" } }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "properties": {
+            "ok": { "const": false },
+            "error": { "$ref": "#/$defs/errorName" }
+          }
+        }
+      ]
+    },
+    "stateExpect": {
+      "description": "Partial state after the step: path -> expected value. Numbers are decimal strings, flags are booleans, topBidder is a user name or null.",
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^slot\\[(0|[1-9][0-9]*),(0|[1-9][0-9]*)\\]\\.topBidder$": { "oneOf": [{ "$ref": "#/$defs/user" }, { "type": "null" }] },
+        "^slot\\[(0|[1-9][0-9]*),(0|[1-9][0-9]*)\\]\\.(topBid|bidderCount|secs)$": { "$ref": "#/$defs/u64" },
+        "^slot\\[(0|[1-9][0-9]*),(0|[1-9][0-9]*)\\]\\.(locked|claimed)$": { "type": "boolean" },
+        "^period\\[(0|[1-9][0-9]*)\\]\\.(sumTop|ownedSecs|unownedSecs|bidSlotCount|claimedCount|claimedTotal|pool|entitlement)$": { "$ref": "#/$defs/u64" },
+        "^period\\[(0|[1-9][0-9]*)\\]\\.(settled|swept)$": { "type": "boolean" },
+        "^player\\[[a-z][a-z0-9_]*\\]\\.refundAmount$": { "$ref": "#/$defs/u64" },
+        "^wallet\\[[a-z][a-z0-9_]*\\]$": { "$ref": "#/$defs/u64" },
+        "^escrow$": { "$ref": "#/$defs/u64" },
+        "^config\\.ledger\\.(treasury|eventPool)$": { "$ref": "#/$defs/u64" },
+        "^config\\.athBand$": { "$ref": "#/$defs/u64" },
+        "^config\\.lastObs\\.(band|time)$": { "$ref": "#/$defs/u64" },
+        "^config\\.paused$": { "type": "boolean" }
+      }
+    },
+    "event": {
+      "description": "A partial event (types.ts EngineEvent). `type` is required; every other listed field must equal the emitted event's field.",
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": { "enum": ["BidPlaced", "Locked", "Checkpointed", "BandsUnlocked", "PeriodSettled", "RentClaimed", "RefundWithdrawn", "PeriodSwept", "TreasuryWithdrawn", "PausedSet"] }
+      },
+      "allOf": [
+        { "if": { "properties": { "type": { "const": "BidPlaced" } } }, "then": { "additionalProperties": false, "properties": { "type": true, "user": { "$ref": "#/$defs/user" }, "p": { "$ref": "#/$defs/u64" }, "i": { "$ref": "#/$defs/u64" }, "amount": { "$ref": "#/$defs/u64" }, "refunded": { "oneOf": [{ "$ref": "#/$defs/user" }, { "type": "null" }] }, "refundAmount": { "$ref": "#/$defs/u64" } } } },
+        { "if": { "properties": { "type": { "const": "Locked" } } }, "then": { "additionalProperties": false, "properties": { "type": true, "user": { "$ref": "#/$defs/user" }, "p": { "$ref": "#/$defs/u64" }, "i": { "$ref": "#/$defs/u64" }, "lockBid": { "$ref": "#/$defs/u64" }, "fee": { "$ref": "#/$defs/u64" } } } },
+        { "if": { "properties": { "type": { "const": "Checkpointed" } } }, "then": { "additionalProperties": false, "properties": { "type": true, "price": { "$ref": "#/$defs/u64" }, "time": { "$ref": "#/$defs/u64" }, "band": { "$ref": "#/$defs/u64" }, "credited": { "$ref": "#/$defs/u64" } } } },
+        { "if": { "properties": { "type": { "const": "BandsUnlocked" } } }, "then": { "additionalProperties": false, "properties": { "type": true, "fromBand": { "$ref": "#/$defs/u64" }, "toBand": { "$ref": "#/$defs/u64" } } } },
+        { "if": { "properties": { "type": { "const": "PeriodSettled" } } }, "then": { "additionalProperties": false, "properties": { "type": true, "p": { "$ref": "#/$defs/u64" }, "take": { "$ref": "#/$defs/u64" }, "pool": { "$ref": "#/$defs/u64" }, "entitlement": { "$ref": "#/$defs/u64" }, "eventShare": { "$ref": "#/$defs/u64" } } } },
+        { "if": { "properties": { "type": { "const": "RentClaimed" } } }, "then": { "additionalProperties": false, "properties": { "type": true, "user": { "$ref": "#/$defs/user" }, "p": { "$ref": "#/$defs/u64" }, "i": { "$ref": "#/$defs/u64" }, "amount": { "$ref": "#/$defs/u64" } } } },
+        { "if": { "properties": { "type": { "const": "RefundWithdrawn" } } }, "then": { "additionalProperties": false, "properties": { "type": true, "user": { "$ref": "#/$defs/user" }, "amount": { "$ref": "#/$defs/u64" } } } },
+        { "if": { "properties": { "type": { "const": "PeriodSwept" } } }, "then": { "additionalProperties": false, "properties": { "type": true, "p": { "$ref": "#/$defs/u64" }, "amount": { "$ref": "#/$defs/u64" } } } },
+        { "if": { "properties": { "type": { "const": "TreasuryWithdrawn" } } }, "then": { "additionalProperties": false, "properties": { "type": true, "amount": { "$ref": "#/$defs/u64" } } } },
+        { "if": { "properties": { "type": { "const": "PausedSet" } } }, "then": { "additionalProperties": false, "properties": { "type": true, "paused": { "type": "boolean" } } } }
+      ]
+    }
+  }
+}
