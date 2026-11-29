@@ -13,6 +13,9 @@ importers:
       '@marsidev/react-turnstile':
         specifier: 1.6.3
         version: 1.6.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@priceland/client-solana':
+        specifier: workspace:*
+        version: link:../../packages/client-solana
       '@priceland/engine':
         specifier: workspace:*
         version: link:../../packages/engine
@@ -80,6 +83,9 @@ importers:
         specifier: 3.7.1
         version: 3.7.1
     devDependencies:
+      '@solana/kit-plugin-litesvm':
+        specifier: 0.23.0
+        version: 0.23.0(@solana/kit@8.6.0(typescript@5.9.3))(typescript@5.9.3)
       '@tailwindcss/postcss':
         specifier: 4.3.5
         version: 4.3.5
@@ -1649,6 +1655,11 @@ packages:
 
   '@solana/kit-plugin-instruction-plan@0.23.0':
     resolution: {integrity: sha512-TjL2oL0fWPrzwxwbaaRaog66jDlDokVQ1+ONR9EdYiVeLYl797WqtEU3YF5D1im2DXrbrUO3Lf3XOr7h6Ok4SQ==}
+    peerDependencies:
+      '@solana/kit': ^8.6.0
+
+  '@solana/kit-plugin-litesvm@0.23.0':
+    resolution: {integrity: sha512-E+SLLe+0uR/oPW8tO9mI0RxtSaxUCZhcGyvuXJTrMlFQhqRDmS0ssudB0KbeFVqc/Gx0viKSPgC4PYnXgu2A/A==}
     peerDependencies:
       '@solana/kit': ^8.6.0
 
@@ -5428,6 +5439,17 @@ snapshots:
   '@solana/kit-plugin-instruction-plan@0.23.0(@solana/kit@8.6.0(typescript@5.9.3))':
     dependencies:
       '@solana/kit': 8.6.0(typescript@5.9.3)
+
+  '@solana/kit-plugin-litesvm@0.23.0(@solana/kit@8.6.0(typescript@5.9.3))(typescript@5.9.3)':
+    dependencies:
+      '@solana/kit': 8.6.0(typescript@5.9.3)
+      '@solana/kit-plugin-instruction-plan': 0.23.0(@solana/kit@8.6.0(typescript@5.9.3))
+      litesvm: 1.6.2(typescript@5.9.3)
+    transitivePeerDependencies:
+      - bufferutil
+      - fastestsmallesttextencoderdecoder
+      - typescript
+      - utf-8-validate
 
   '@solana/kit-plugin-rpc@0.23.0(@solana/kit@8.6.0(typescript@5.9.3))':
     dependencies:

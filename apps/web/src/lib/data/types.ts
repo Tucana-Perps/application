@@ -1,6 +1,6 @@
 // The one interface every screen reads through. Two implementations:
 //   MockData  (mock-data.ts)  in-memory, realistic bot bids around the live Chainlink price
-//   ChainData (chain-data.ts) program accounts via the Codama client (TODO once it exists)
+//   ChainData (chain-data.ts) program accounts via the Codama client (@priceland/client-solana)
 // Selected by NEXT_PUBLIC_DATA_SOURCE=mock|chain (default mock), see ./index.ts.
 //
 // Shapes are the engine's contract types (packages/engine/src/types.ts), so the program accounts,

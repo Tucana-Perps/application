@@ -1,5 +1,5 @@
 // Build-and-simulate for chain mode (security doc 5.1: simulate, show, then sign).
-// Program-independent: it works on any instruction list, so it is ready for the Codama client.
+// Program-independent: it works on any instruction list (ChainData passes the generated builders' output).
 
 import {
   compileTransaction,
@@ -11,6 +11,15 @@ import { explainError, ruleError } from "../errors";
 import type { AppClient } from "../solana-client";
 import type { SimulationResult } from "./types";
 
+/** Anchor framework errors a player can hit (account checks that run before the rulebook checks). */
+const ANCHOR_ERRORS: Record<number, [string, string]> = {
+  2006: ["ConstraintSeeds", "An account does not match its expected address. Refresh and try again."],
+  2014: ["ConstraintTokenMint", "That token account is not for the PriceLand demo USDC mint."],
+  2015: ["ConstraintTokenOwner", "That token account does not belong to your wallet."],
+  3005: ["AccountNotEnoughKeys", "The slot changed hands while you were reviewing. Refresh and try again."],
+  3012: ["AccountNotInitialized", "Your wallet has no demo USDC token account yet. Use the faucet first."],
+};
+
 /** Maps a simulateTransaction `err` to a rulebook error name when it is a program custom error. */
 export function mapTransactionError(err: unknown): { error: string; message: string } {
   if (err && typeof err === "object" && "InstructionError" in err) {
@@ -19,6 +28,8 @@ export function mapTransactionError(err: unknown): { error: string; message: str
       const code = Number((detail as { Custom: number | bigint }).Custom);
       const info = ruleError(code);
       if (info) return { error: info.name, message: explainError(info.name) };
+      const anchor = ANCHOR_ERRORS[code];
+      if (anchor) return { error: anchor[0], message: anchor[1] };
       return { error: `Custom(${code})`, message: `Program error ${code}` };
     }
     return { error: String(detail), message: `Instruction failed: ${JSON.stringify(detail)}` };
