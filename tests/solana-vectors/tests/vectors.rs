@@ -1,18 +1,25 @@
 //! Replays `rulebook/vectors/core/*.json` (and `gen/*.json` if present) against the program.
 //!
-//! Vector format: rulebook doc section 3. Each step has `now`, an `action` (CONTRACT action names
-//! and `packages/engine/src/types.ts` fields; a slot may be given as `"slot": [p, i]` or as `p`
-//! and `i`), and `expect { ok, error?, state? }`. `error` may be a name from
-//! `rulebook/errors.json` or its numeric code. `state` is partial; every key must be understood
-//! by this harness, or the replay fails loudly so format drift is caught.
+//! Format: `rulebook/vectors/README.md`. Each step sets the clock to `now` (including the one
+//! deliberate rewind in vector 014), runs `action`, and checks `expect`:
+//! - `ok: false`: the exact error from `errors.json`, and no state change at all;
+//! - `ok: true`: every `state` path equals its value, and every listed event matches a distinct
+//!   emitted event (same `type`, listed fields equal; unordered, extras allowed).
+//! `notes`, `description` and `covers` are ignored. CONTRACT invariants 1-3 and 5 are checked
+//! after every step.
 //!
-//! If a vector does not start with `Initialize`, the harness initializes with
-//! `vector.athBandSeed` (default 0) before the first step.
+//! Every vector and every step runs even after a failure; the test fails at the end with the
+//! full list of failing vectors and steps.
 
-use std::path::Path;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
-use serde_json::Value;
+use anchor_lang::prelude::Pubkey;
+use anchor_lang::{AnchorDeserialize, Discriminator};
+use serde_json::{json, Value};
 use solana_vectors::*;
+
+use priceland::events::*;
 
 fn num(v: &Value) -> i128 {
     match v {
@@ -41,22 +48,23 @@ fn slot_of(a: &Value) -> (u32, u16) {
 }
 
 fn user_of(a: &Value) -> String {
-    a["user"].as_str().unwrap_or("admin").to_string()
+    a["user"]
+        .as_str()
+        .or_else(|| a["admin"].as_str())
+        .unwrap_or("admin")
+        .to_string()
 }
 
-/// Runs one action. `Ok(None)` for harness-only actions that cannot fail on-chain.
+/// Runs one action. `None` for harness-only actions (`Fund`), which cannot fail.
 fn apply(env: &mut Env, a: &Value) -> Option<TxResult> {
     let ty = a["type"].as_str().unwrap();
     match ty {
         "Initialize" => {
-            if let Some(params) = a.get("params") {
-                if let Some(name) = params.as_str() {
-                    assert_eq!(name, "solana-devnet", "only solana-devnet params are compiled in");
-                }
+            if let Some(name) = a.get("params").and_then(Value::as_str) {
+                assert_eq!(name, "solana-devnet", "only solana-devnet params are compiled in");
             }
             let seed = a.get("athBandSeed").map_or(0, u16v);
-            let admin = a.get("admin").and_then(Value::as_str).unwrap_or("admin").to_string();
-            Some(env.initialize(&admin, seed))
+            Some(env.initialize(&user_of(a), seed))
         }
         "Fund" => {
             let user = user_of(a);
@@ -98,50 +106,45 @@ fn parse_index(key: &str, prefix: &str) -> Option<(String, String)> {
     Some((inside, field))
 }
 
-fn opt_name(env: &Env, k: &anchor_lang::prelude::Pubkey) -> Value {
+fn name_value(env: &Env, k: &Pubkey) -> Value {
     match env.name_of(k) {
         Some(n) => Value::String(n),
         None => Value::String(k.to_string()),
     }
 }
 
-/// Reads one partial-state key as a JSON value (numbers as decimal strings).
-fn read_key(env: &mut Env, key: &str) -> Value {
-    let s = |x: u64| Value::String(x.to_string());
-    let cfg = env.config();
-    match key {
-        "ledger.treasury" | "config.ledger.treasury" => return s(cfg.ledger.treasury),
-        "ledger.eventPool" | "config.ledger.eventPool" => return s(cfg.ledger.event_pool),
-        "athBand" | "config.athBand" => return s(u64::from(cfg.ath_band)),
-        "paused" | "config.paused" => return Value::Bool(cfg.paused),
-        "escrow" => return s(env.escrow()),
-        "lastObs" | "config.lastObs" => {
-            return match cfg.last_obs {
-                None => Value::Null,
-                Some(o) => serde_json::json!({
-                    "time": o.time.to_string(), "price": o.price.to_string(), "band": o.band.to_string()
-                }),
-            }
-        }
-        _ => {}
-    }
-    for prefix in ["lastObs.", "config.lastObs."] {
-        if let Some(f) = key.strip_prefix(prefix) {
-            let o = cfg.last_obs.expect("lastObs is null");
-            return match f {
-                "time" => Value::String(o.time.to_string()),
-                "price" => s(o.price),
-                "band" => s(u64::from(o.band)),
-                _ => panic!("unknown key {key}"),
-            };
-        }
-    }
+fn s<T: ToString>(x: T) -> Value {
+    Value::String(x.to_string())
+}
+
+/// Reads one state path (README "State paths") as a JSON value.
+fn read_key(env: &mut Env, key: &str) -> Result<Value, String> {
+    let cfg = env
+        .read::<priceland::state::Config>(&config_pda())
+        .ok_or("config not initialized")?;
+    let v = match key {
+        "config.ledger.treasury" | "ledger.treasury" => s(cfg.ledger.treasury),
+        "config.ledger.eventPool" | "ledger.eventPool" => s(cfg.ledger.event_pool),
+        "config.athBand" => s(cfg.ath_band),
+        "config.paused" => Value::Bool(cfg.paused),
+        "config.lastObs" => match cfg.last_obs {
+            None => Value::Null,
+            Some(o) => json!({ "time": s(o.time), "price": s(o.price), "band": s(o.band) }),
+        },
+        "config.lastObs.band" => s(cfg.last_obs.ok_or("lastObs is null")?.band),
+        "config.lastObs.time" => s(cfg.last_obs.ok_or("lastObs is null")?.time),
+        "config.lastObs.price" => s(cfg.last_obs.ok_or("lastObs is null")?.price),
+        "escrow" => s(env.escrow()),
+        _ => return read_indexed(env, key),
+    };
+    Ok(v)
+}
+
+fn read_indexed(env: &mut Env, key: &str) -> Result<Value, String> {
     if let Some((idx, field)) = parse_index(key, "period[") {
-        let p: u32 = idx.trim().parse().unwrap();
-        let Some(pe) = env.period(p) else {
-            return Value::Null;
-        };
-        return match field.as_str() {
+        let p: u32 = idx.trim().parse().map_err(|_| format!("bad key {key}"))?;
+        let pe = env.period(p).ok_or(format!("period {p} does not exist"))?;
+        return Ok(match field.as_str() {
             "sumTop" => s(pe.sum_top),
             "ownedSecs" => s(pe.owned_secs),
             "unownedSecs" => s(pe.unowned_secs),
@@ -152,54 +155,117 @@ fn read_key(env: &mut Env, key: &str) -> Value {
             "pool" => s(pe.pool),
             "entitlement" => s(pe.entitlement),
             "swept" => Value::Bool(pe.swept),
-            _ => panic!("unknown key {key}"),
-        };
+            _ => return Err(format!("unknown state path {key}")),
+        });
     }
     if let Some((idx, field)) = parse_index(key, "slot[") {
         let mut parts = idx.split(',');
-        let p: u32 = parts.next().unwrap().trim().parse().unwrap();
-        let i: u16 = parts.next().unwrap().trim().parse().unwrap();
+        let p: u32 = parts.next().unwrap_or("").trim().parse().map_err(|_| format!("bad key {key}"))?;
+        let i: u16 = parts.next().unwrap_or("").trim().parse().map_err(|_| format!("bad key {key}"))?;
         let Some(sl) = env.slot(p, i) else {
-            return match field.as_str() {
+            // A slot without any bid does not exist on chain; report the engine's empty slot.
+            return Ok(match field.as_str() {
                 "topBidder" => Value::Null,
                 "topBid" | "secs" | "bidderCount" => s(0),
                 "locked" | "claimed" => Value::Bool(false),
-                "bidders" => Value::Array(vec![]),
-                _ => panic!("unknown key {key}"),
-            };
+                _ => return Err(format!("unknown state path {key}")),
+            });
         };
-        let count = usize::from(sl.bidder_count);
-        return match field.as_str() {
-            "topBidder" => opt_name(env, &sl.top_bidder),
+        return Ok(match field.as_str() {
+            "topBidder" => name_value(env, &sl.top_bidder),
             "topBid" => s(sl.top_bid),
-            "bidderCount" => s(u64::from(sl.bidder_count)),
-            "bidders" => Value::Array(sl.bidders[..count].iter().map(|k| opt_name(env, k)).collect()),
+            "bidderCount" => s(sl.bidder_count),
             "locked" => Value::Bool(sl.locked),
             "secs" => s(sl.secs),
             "claimed" => Value::Bool(sl.claimed),
-            _ => panic!("unknown key {key}"),
-        };
+            _ => return Err(format!("unknown state path {key}")),
+        });
     }
     if let Some((name, field)) = parse_index(key, "player[") {
         let pl = env.player(&name);
         return match (field.as_str(), pl) {
-            ("refundAmount", Some(pl)) => s(pl.refund_amount),
-            ("refundAmount", None) => Value::Null,
-            ("", pl) => Value::Bool(pl.is_some()),
-            _ => panic!("unknown key {key}"),
+            ("refundAmount", Some(pl)) => Ok(s(pl.refund_amount)),
+            ("refundAmount", None) => Err(format!("player {name} does not exist")),
+            _ => Err(format!("unknown state path {key}")),
         };
     }
     if let Some((name, field)) = parse_index(key, "wallet[") {
-        assert!(field.is_empty(), "unknown key {key}");
-        return s(env.wallet(&name));
+        if !field.is_empty() {
+            return Err(format!("unknown state path {key}"));
+        }
+        return Ok(s(env.wallet(&name)));
     }
-    if let Some(name) = key.strip_prefix("wallets.") {
-        return s(env.wallet(name));
-    }
-    panic!("unknown state key {key}");
+    Err(format!("unknown state path {key}"))
 }
 
-/// Normalizes expected values: numbers become decimal strings.
+/// Decodes the `emit_cpi!` events of a successful transaction into the vectors' JSON shape.
+fn decode_events(env: &Env, meta: &litesvm::types::TransactionMetadata) -> Vec<Value> {
+    let tag = anchor_lang::event::EVENT_IX_TAG_LE;
+    let mut out = vec![];
+    for inner in meta.inner_instructions.iter().flatten() {
+        let data = &inner.instruction.data;
+        if data.len() < 16 || data[..8] != *tag {
+            continue;
+        }
+        let (disc, mut body) = (&data[8..16], &data[16..]);
+        let user = |k: &Pubkey| name_value(env, k);
+        macro_rules! ev {
+            ($t:ty) => {
+                if disc == <$t>::DISCRIMINATOR {
+                    Some(<$t>::deserialize(&mut body).unwrap())
+                } else {
+                    None
+                }
+            };
+        }
+        if let Some(e) = ev!(BidPlaced) {
+            out.push(json!({ "type": "BidPlaced", "user": user(&e.user), "p": s(e.p), "i": s(e.i),
+                "amount": s(e.amount), "refunded": e.refunded.map_or(Value::Null, |k| user(&k)),
+                "refundAmount": s(e.refund_amount) }));
+        } else if let Some(e) = ev!(Locked) {
+            out.push(json!({ "type": "Locked", "user": user(&e.user), "p": s(e.p), "i": s(e.i),
+                "lockBid": s(e.lock_bid), "fee": s(e.fee) }));
+        } else if let Some(e) = ev!(Checkpointed) {
+            out.push(json!({ "type": "Checkpointed", "price": s(e.price), "time": s(e.time),
+                "band": s(e.band), "credited": s(e.credited) }));
+        } else if let Some(e) = ev!(BandsUnlocked) {
+            out.push(json!({ "type": "BandsUnlocked", "fromBand": s(e.from_band), "toBand": s(e.to_band) }));
+        } else if let Some(e) = ev!(PeriodSettled) {
+            out.push(json!({ "type": "PeriodSettled", "p": s(e.p), "take": s(e.take), "pool": s(e.pool),
+                "entitlement": s(e.entitlement), "eventShare": s(e.event_share) }));
+        } else if let Some(e) = ev!(RentClaimed) {
+            out.push(json!({ "type": "RentClaimed", "user": user(&e.user), "p": s(e.p), "i": s(e.i),
+                "amount": s(e.amount) }));
+        } else if let Some(e) = ev!(RefundWithdrawn) {
+            out.push(json!({ "type": "RefundWithdrawn", "user": user(&e.user), "amount": s(e.amount) }));
+        } else if let Some(e) = ev!(PeriodSwept) {
+            out.push(json!({ "type": "PeriodSwept", "p": s(e.p), "amount": s(e.amount) }));
+        } else if let Some(e) = ev!(TreasuryWithdrawn) {
+            out.push(json!({ "type": "TreasuryWithdrawn", "amount": s(e.amount) }));
+        } else if let Some(e) = ev!(PausedSet) {
+            out.push(json!({ "type": "PausedSet", "paused": e.paused }));
+        }
+    }
+    out
+}
+
+/// Every expected event must match a distinct emitted one (unordered subset).
+fn match_events(expected: &[Value], emitted: &[Value]) -> Result<(), String> {
+    let mut used = vec![false; emitted.len()];
+    for want in expected {
+        let want = want.as_object().ok_or("event must be an object")?;
+        let found = emitted.iter().enumerate().position(|(n, got)| {
+            !used[n] && want.iter().all(|(k, v)| got.get(k) == Some(&norm(v)))
+        });
+        match found {
+            Some(n) => used[n] = true,
+            None => return Err(format!("event {} not emitted; emitted {:?}", Value::Object(want.clone()), emitted)),
+        }
+    }
+    Ok(())
+}
+
+/// Numbers become decimal strings.
 fn norm(v: &Value) -> Value {
     match v {
         Value::Number(n) => Value::String(n.to_string()),
@@ -209,14 +275,11 @@ fn norm(v: &Value) -> Value {
     }
 }
 
-fn expected_code(e: &Value, codes: &std::collections::BTreeMap<String, u32>) -> u32 {
+fn expected_code(e: &Value, codes: &BTreeMap<String, u32>) -> Result<u32, String> {
     match e {
-        Value::String(name) => *codes
-            .get(name)
-            .unwrap_or_else(|| panic!("unknown error name {name}")),
-        Value::Number(n) => u32::try_from(n.as_u64().unwrap()).unwrap(),
-        Value::Object(o) => expected_code(o.get("name").or(o.get("code")).unwrap(), codes),
-        _ => panic!("bad error {e}"),
+        Value::String(name) => codes.get(name).copied().ok_or(format!("unknown error name {name}")),
+        Value::Number(n) => Ok(u32::try_from(n.as_u64().unwrap()).unwrap()),
+        _ => Err(format!("bad error {e}")),
     }
 }
 
@@ -236,21 +299,44 @@ fn snapshot(env: &Env) -> Vec<(String, Vec<u8>)> {
     out
 }
 
-fn run_vector(path: &Path, codes: &std::collections::BTreeMap<String, u32>) {
-    let text = std::fs::read_to_string(path).unwrap();
-    let v: Value = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-    let name = v["name"].as_str().unwrap_or("?");
-    let ctx = format!("{} ({name})", path.display());
-    if let Some(p) = v.get("params").and_then(Value::as_str) {
-        assert_eq!(p, "solana-devnet", "{ctx}: params");
+fn describe_result(r: &TxResult) -> String {
+    match r {
+        Ok(_) => "ok".into(),
+        Err(f) => {
+            let codes = rulebook_errors();
+            match custom_code(r) {
+                Some(c) => codes
+                    .iter()
+                    .find(|(_, v)| **v == c)
+                    .map_or(format!("custom error {c}"), |(n, _)| n.clone()),
+                None => format!("{:?}", f.err),
+            }
+        }
     }
-    let steps = v["steps"].as_array().unwrap_or_else(|| panic!("{ctx}: no steps"));
+}
+
+/// Runs one vector; returns one message per failing step.
+fn run_vector(path: &Path, codes: &BTreeMap<String, u32>) -> Vec<String> {
+    let mut failures = vec![];
+    let text = std::fs::read_to_string(path).unwrap();
+    let v: Value = match serde_json::from_str(&text) {
+        Ok(v) => v,
+        Err(e) => return vec![format!("parse error: {e}")],
+    };
+    if let Some(p) = v.get("params").and_then(Value::as_str) {
+        if p != "solana-devnet" {
+            return vec![format!("params {p}: only solana-devnet is compiled in")];
+        }
+    }
+    if v.get("paramOverrides").is_some() {
+        return vec!["paramOverrides are not supported: params are compile-time constants".into()];
+    }
+    let Some(steps) = v["steps"].as_array() else {
+        return vec!["no steps".into()];
+    };
 
     let mut env = Env::new();
-    let starts_with_init = steps
-        .first()
-        .map(|s| s["action"]["type"] == "Initialize")
-        .unwrap_or(false);
+    let starts_with_init = steps.first().is_some_and(|s| s["action"]["type"] == "Initialize");
     if !starts_with_init {
         env.set_now(steps.first().map_or(PARAMS.genesis, |s| i64::try_from(num(&s["now"])).unwrap()));
         let seed = v.get("athBandSeed").map_or(0, u16v);
@@ -259,38 +345,75 @@ fn run_vector(path: &Path, codes: &std::collections::BTreeMap<String, u32>) {
 
     let mut ath = 0u16;
     for (n, step) in steps.iter().enumerate() {
+        let action = &step["action"];
+        let label = format!("step {n} {}", action["type"].as_str().unwrap_or("?"));
         let now = i64::try_from(num(&step["now"])).unwrap();
         env.set_now(now);
+        // Create the acting user's keypair and wallet before the snapshot, so harness setup is
+        // never counted as a state change.
+        if action.get("user").is_some() || action.get("admin").is_some() {
+            env.user(&user_of(action));
+        }
         let before = snapshot(&env);
-        let result = apply(&mut env, &step["action"]);
+        let result = apply(&mut env, action);
         let expect = &step["expect"];
         let ok = expect["ok"].as_bool().unwrap_or(true);
-        let label = format!("{ctx} step {n} {}", step["action"]["type"]);
         match (ok, &result) {
-            (true, Some(Err(f))) => panic!("{label}: expected ok, got {:?}\n{}", f.err, f.meta.logs.join("\n")),
-            (false, None) => panic!("{label}: harness action cannot fail"),
-            (false, Some(r)) => {
-                let code = expected_code(&expect["error"], codes);
-                assert_eq!(custom_code(r), Some(code), "{label}: error");
-                assert_eq!(before, snapshot(&env), "{label}: a rejected step changed state");
+            (true, Some(Err(_))) => {
+                failures.push(format!("{label}: expected ok, got {}", describe_result(result.as_ref().unwrap())));
+                continue;
             }
-            _ => {}
+            (false, None) => {
+                failures.push(format!("{label}: harness action cannot fail"));
+                continue;
+            }
+            (false, Some(r)) => {
+                match expected_code(&expect["error"], codes) {
+                    Ok(code) if custom_code(r) == Some(code) => {}
+                    Ok(_) => failures.push(format!(
+                        "{label}: expected {}, got {}",
+                        expect["error"],
+                        describe_result(r)
+                    )),
+                    Err(e) => failures.push(format!("{label}: {e}")),
+                }
+                if before != snapshot(&env) {
+                    failures.push(format!("{label}: a rejected step changed state"));
+                }
+            }
+            (true, _) => {
+                if let (Some(Ok(meta)), Some(events)) = (&result, expect.get("events").and_then(Value::as_array)) {
+                    let emitted = decode_events(&env, meta);
+                    if let Err(e) = match_events(events, &emitted) {
+                        failures.push(format!("{label}: {e}"));
+                    }
+                }
+            }
         }
         if let Some(state) = expect.get("state").and_then(Value::as_object) {
             for (key, want) in state {
-                let got = read_key(&mut env, key);
-                assert_eq!(got, norm(want), "{label}: state {key}");
+                match read_key(&mut env, key) {
+                    Ok(got) if got == norm(want) => {}
+                    Ok(got) => failures.push(format!("{label}: {key} = {got}, expected {want}")),
+                    Err(e) => failures.push(format!("{label}: {key}: {e}")),
+                }
             }
         }
-        env.check_invariants();
+        let inv = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| env.check_invariants()));
+        if inv.is_err() {
+            failures.push(format!("{label}: invariant check failed"));
+        }
         if let Some(cfg) = env.read::<priceland::state::Config>(&config_pda()) {
-            assert!(cfg.ath_band >= ath, "{label}: invariant 5");
+            if cfg.ath_band < ath {
+                failures.push(format!("{label}: invariant 5 (athBand decreased)"));
+            }
             ath = cfg.ath_band;
         }
     }
+    failures
 }
 
-fn vector_files(dir: &Path) -> Vec<std::path::PathBuf> {
+fn vector_files(dir: &Path) -> Vec<PathBuf> {
     let Ok(rd) = std::fs::read_dir(dir) else {
         return vec![];
     };
@@ -302,69 +425,72 @@ fn vector_files(dir: &Path) -> Vec<std::path::PathBuf> {
     files
 }
 
+fn replay_dir(dir: &Path) {
+    let codes = rulebook_errors();
+    let files = vector_files(dir);
+    let mut report = vec![];
+    let mut passed = 0;
+    for f in &files {
+        let name = f.file_name().unwrap().to_string_lossy().to_string();
+        let res = std::panic::catch_unwind(|| run_vector(f, &codes));
+        let failures = match res {
+            Ok(fs) => fs,
+            Err(e) => vec![format!(
+                "harness panic: {}",
+                e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default()
+            )],
+        };
+        if failures.is_empty() {
+            passed += 1;
+        } else {
+            report.push(format!("{name}:\n    {}", failures.join("\n    ")));
+        }
+    }
+    println!("{passed}/{} vector(s) passed in {}", files.len(), dir.display());
+    assert!(report.is_empty(), "failing vectors:\n{}", report.join("\n"));
+}
+
 #[test]
 fn replay_core_vectors() {
-    let codes = rulebook_errors();
-    let dir = repo_root().join("rulebook/vectors/core");
-    let files = vector_files(&dir);
-    for f in &files {
-        run_vector(f, &codes);
-    }
-    println!("replayed {} core vector(s) from {}", files.len(), dir.display());
+    replay_dir(&repo_root().join("rulebook/vectors/core"));
 }
 
 #[test]
 fn replay_generated_vectors() {
-    let codes = rulebook_errors();
-    let dir = repo_root().join("rulebook/vectors/gen");
-    let files = vector_files(&dir);
-    for f in &files {
-        run_vector(f, &codes);
-    }
-    println!("replayed {} generated vector(s) from {}", files.len(), dir.display());
+    replay_dir(&repo_root().join("rulebook/vectors/gen"));
 }
 
-/// Self-test of the replay harness with an inline vector in the rulebook format.
+/// The harness must catch wrong state, wrong events and wrong errors: replay a copy of vector
+/// 011 with one expectation of each kind altered.
 #[test]
-fn replay_inline_vector() {
+fn replay_detects_mismatches() {
     let codes = rulebook_errors();
-    let p = 100u32;
-    let tp = t(p);
-    let vector = serde_json::json!({
-        "name": "inline: bid, outbid, lock, checkpoint, claim",
-        "rulebook": "1.0.0",
-        "params": "solana-devnet",
-        "steps": [
-            { "now": (tp - 90_000).to_string(), "action": { "type": "Initialize", "params": "solana-devnet", "athBandSeed": "4000" }, "expect": { "ok": true } },
-            { "now": (tp - 90_000).to_string(), "action": { "type": "OpenPeriod", "p": p.to_string() }, "expect": { "ok": false, "error": "OutsideOpenWindow" } },
-            { "now": (tp - 3000).to_string(), "action": { "type": "OpenPeriod", "p": p.to_string() }, "expect": { "ok": true } },
-            { "now": (tp - 3000).to_string(), "action": { "type": "Fund", "user": "alice", "amount": "50000000" }, "expect": { "ok": true } },
-            { "now": (tp - 3000).to_string(), "action": { "type": "Fund", "user": "bob", "amount": "50000000" }, "expect": { "ok": true } },
-            { "now": (tp - 3000).to_string(), "action": { "type": "Bid", "user": "alice", "slot": [p, 4210], "amount": "10000000" }, "expect": { "ok": false, "error": "NotRegistered" } },
-            { "now": (tp - 3000).to_string(), "action": { "type": "Register", "user": "alice" }, "expect": { "ok": true } },
-            { "now": (tp - 3000).to_string(), "action": { "type": "Register", "user": "bob" }, "expect": { "ok": true } },
-            { "now": (tp - 3000).to_string(), "action": { "type": "Bid", "user": "alice", "slot": [p, 4210], "amount": "10000000" }, "expect": { "ok": true } },
-            { "now": (tp - 10).to_string(), "action": { "type": "Lock", "user": "bob", "slot": [p, 4210], "maxCost": "12600000" },
-              "expect": { "ok": true, "state": { "slot[100,4210].topBidder": "bob", "slot[100,4210].topBid": "12000000", "ledger.treasury": "600000", "player[alice].refundAmount": "10000000", "period[100].sumTop": "12000000" } } },
-            { "now": (tp + 5).to_string(), "action": { "type": "Checkpoint", "obs": { "price": "6600000000000", "time": (tp + 5).to_string() } },
-              "expect": { "ok": true, "state": { "lastObs.band": "4191", "athBand": "4191" } } },
-            { "now": (tp + 5).to_string(), "action": { "type": "Checkpoint", "obs": { "price": "6600000000000", "time": (tp + 5).to_string() } },
-              "expect": { "ok": false, "error": 6022 } },
-            { "now": (tp + 3600).to_string(), "action": { "type": "Checkpoint", "obs": { "price": "6600000000000", "time": (tp + 3600).to_string() } },
-              "expect": { "ok": true, "state": { "period[100].unownedSecs": "60", "period[100].ownedSecs": "0" } } },
-            { "now": (tp + 3600).to_string(), "action": { "type": "ClaimRent", "user": "bob", "slot": [p, 4210] },
-              "expect": { "ok": true, "state": { "period[100].pool": "10800000", "period[100].entitlement": "0", "ledger.eventPool": "10800000", "ledger.treasury": "1800000" } } },
-            { "now": (tp + 3600).to_string(), "action": { "type": "Sweep", "p": p.to_string() }, "expect": { "ok": true, "state": { "period[100].swept": true } } },
-            { "now": (tp + 3600).to_string(), "action": { "type": "WithdrawRefund", "user": "alice" }, "expect": { "ok": true, "state": { "wallet[alice]": "50000000", "escrow": "12600000" } } },
-            { "now": (tp + 3600).to_string(), "action": { "type": "WithdrawTreasury", "user": "bob", "amount": "1" }, "expect": { "ok": false, "error": "Unauthorized" } },
-            { "now": (tp + 3600).to_string(), "action": { "type": "WithdrawTreasury", "user": "admin", "amount": "1800000" }, "expect": { "ok": true, "state": { "ledger.treasury": "0", "wallet[admin]": "1800000" } } },
-            { "now": (tp + 3600).to_string(), "action": { "type": "SetPaused", "user": "admin", "paused": true }, "expect": { "ok": true, "state": { "paused": true } } }
-        ]
-    });
-    let dir = std::env::temp_dir().join(format!("priceland-inline-vector-{}", std::process::id()));
+    let src = repo_root().join("rulebook/vectors/core/011-outbid-refund-and-withdraw.json");
+    let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&src).unwrap()).unwrap();
+    let steps = v["steps"].as_array_mut().unwrap();
+    let mut altered = (false, false, false);
+    for step in steps.iter_mut() {
+        let expect = step["expect"].as_object_mut().unwrap();
+        if !altered.0 && expect.get("state").is_some_and(|s| s.get("escrow").is_some()) {
+            expect["state"]["escrow"] = json!("1");
+            altered.0 = true;
+        } else if !altered.1 && expect.get("events").is_some() {
+            expect["events"][0]["amount"] = json!("1");
+            altered.1 = true;
+        } else if !altered.2 && expect.get("error").is_some() {
+            expect.insert("error".into(), json!("MathOverflow"));
+            altered.2 = true;
+        }
+    }
+    assert!(altered.0 && altered.1 && altered.2, "vector 011 lacks a needed expectation");
+    let dir = std::env::temp_dir().join(format!("priceland-vector-selftest-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("inline.json");
-    std::fs::write(&path, serde_json::to_string_pretty(&vector).unwrap()).unwrap();
-    run_vector(&path, &codes);
+    let path = dir.join("011-altered.json");
+    std::fs::write(&path, serde_json::to_string(&v).unwrap()).unwrap();
+    let failures = run_vector(&path, &codes);
     std::fs::remove_dir_all(&dir).ok();
+    assert!(failures.iter().any(|f| f.contains("escrow")), "{failures:?}");
+    assert!(failures.iter().any(|f| f.contains("not emitted")), "{failures:?}");
+    assert!(failures.iter().any(|f| f.contains("expected \"MathOverflow\"")), "{failures:?}");
+    assert_eq!(failures.len(), 3, "{failures:?}");
 }
