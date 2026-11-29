@@ -40,11 +40,3 @@ export function explainError(name: string): string {
   const hint = PLAYER_HINTS[name as ErrorName];
   return hint ?? ruleError(name)?.message ?? name;
 }
-
-/** Thrown by the mock engine and mapped from program custom errors in chain mode. */
-export class RuleError extends Error {
-  constructor(readonly code: ErrorName) {
-    super(ruleError(code)?.message ?? code);
-    this.name = "RuleError";
-  }
-}

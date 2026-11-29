@@ -1,22 +1,35 @@
 // MOCK data source: an in-memory game that behaves like the program, so every screen works
 // before the program and its client exist.
 //
-// - Rules: the interim reducer in ./mock-engine (TODO(engine): swap for @priceland/engine `apply`).
+// - Rules: the reference engine's reducer (@priceland/engine `apply`), the same rules the program
+//   passes its vectors against, so mock mode accepts and rejects exactly what the program would.
 // - Prices: REAL. History is replayed from Hyperliquid 1m candles; live checkpoints come from the
 //   browser's Chainlink devnet reader via `ingestObservation`, so rent moves with the real price.
 // - Players: a dozen bots bid around the live price on a timer. A pre-seeded demo player
 //   (VIEWER) owns a few slots and is handed to the first wallet that connects (`adoptViewer`).
 // Nothing here is sent to any chain.
 
-import type { Action, EngineEvent, Observation, Slot, State, UserId } from "@priceland/engine";
+import {
+  apply as engineApply,
+  createState,
+  isRuleError,
+  periodKey,
+  slotKey,
+  type Action,
+  type EngineEvent,
+  type Observation,
+  type Slot,
+  type State,
+  type UserId,
+} from "@priceland/engine";
 import { getAddressDecoder } from "@solana/kit";
 import { band as bandOf } from "../bands";
-import { RuleError, explainError } from "../errors";
+import { explainError } from "../errors";
 import { fetchCandles, usdTo1e8, type Candle } from "../hyperliquid";
 import { DEVNET_PARAMS } from "../params";
 import { lockCost, minNextBid, periodEnd, periodOf, periodStart } from "../rules";
 import { FAUCET_AMOUNT } from "../constants";
-import { applyInPlace, emptyState, periodKey, slotKey } from "./mock-engine";
+import { INSTRUCTION_NAMES, needsRegistration } from "./chain-instructions";
 import type {
   BandRange,
   BidRecord,
@@ -128,7 +141,7 @@ export interface MockDataOptions {
 
 export class MockData implements PriceLandData {
   readonly kind = "mock" as const;
-  private state: State = emptyState();
+  private state: State = createState();
   private readonly params = DEVNET_PARAMS;
   private readonly history = new Map<string, BidRecord[]>();
   private readonly unlocks: UnlockRecord[] = [];
@@ -165,7 +178,7 @@ export class MockData implements PriceLandData {
     return this.readyPromise;
   }
 
-  // ---------- reads (always return copies: the state is mutated in place) ----------
+  // ---------- reads (copies, so callers can never reach into the engine state) ----------
 
   async getConfig() {
     await this.ready();
@@ -240,9 +253,11 @@ export class MockData implements PriceLandData {
 
   // ---------- applying actions ----------
 
+  /** Applies one action with the engine reducer (pure: a rejected action leaves the state as it was). */
   private apply(action: Action, now: bigint): EngineEvent[] {
     const lastBand = this.state.config?.lastObs?.band ?? null;
-    const { events } = applyInPlace(this.state, action, now);
+    const { state, events } = engineApply(this.state, action, now);
+    this.state = state;
     this.record(events, now, lastBand);
     return events;
   }
@@ -251,9 +266,14 @@ export class MockData implements PriceLandData {
     try {
       return this.apply(action, now);
     } catch (e) {
-      if (e instanceof RuleError) return null;
+      if (isRuleError(e)) return null;
       throw e;
     }
+  }
+
+  /** Off-the-record top-up for bots (no history, no UI events). */
+  private fund(user: UserId, amount: bigint) {
+    this.state = engineApply(this.state, { type: "Fund", user, amount }, 0n).state;
   }
 
   /** Records history and translates engine events into UI invalidations. */
@@ -455,7 +475,7 @@ export class MockData implements PriceLandData {
     const locker = pick(this.rng, this.bots.filter((b) => b !== slot.topBidder));
     const { total } = lockCost(this.params, slot.topBid);
     if ((this.state.wallets.get(locker) ?? 0n) < total) {
-      applyInPlace(this.state, { type: "Fund", user: locker, amount: total * 2n }, 0n);
+      this.fund(locker, total * 2n);
     }
     return { type: "Lock", user: locker, p: q, i, maxCost: total };
   }
@@ -477,7 +497,7 @@ export class MockData implements PriceLandData {
       amount = ceilCents((min * BigInt(1000 + Math.floor(rng() * 140))) / 1000n);
     }
     if ((this.state.wallets.get(user) ?? 0n) < amount + 50n * USDC) {
-      applyInPlace(this.state, { type: "Fund", user, amount: 2000n * USDC }, 0n);
+      this.fund(user, 2000n * USDC);
     }
     return { type: "Bid", user, p: q, i, amount };
   }
@@ -579,7 +599,8 @@ export class MockData implements PriceLandData {
 
   private toActions(user: UserId, action: UserAction): Action[] {
     const out: Action[] = [];
-    if (!this.state.players.has(user)) out.push({ type: "Register", user });
+    // Same rule as the chain builder: a new player registers in the same transaction as a bid or lock.
+    if (!this.state.players.has(user) && needsRegistration(action)) out.push({ type: "Register", user });
     switch (action.type) {
       case "Bid":
         out.push({ type: "Bid", user, p: action.p, i: action.i, amount: action.amount });
@@ -601,8 +622,8 @@ export class MockData implements PriceLandData {
     await this.ready();
     const now = this.nowS();
     const actions = this.toActions(user, action);
-    const names = actions.map((a) => INSTRUCTION_NAMES[a.type] ?? a.type);
-    const sim = structuredClone(this.state);
+    const names = actions.map((a) => ixName(a.type));
+    let sim = this.state;
     const before = sim.wallets.get(user) ?? 0n;
     let amount = 0n;
     let maxCost: bigint | null = null;
@@ -615,23 +636,23 @@ export class MockData implements PriceLandData {
     const base = { action, user, instructions: names, amount, maxCost, feePayer: user, mode: "mock" as const };
     const cluster = "devnet (mock: simulated locally, nothing is sent)";
     try {
-      for (const a of actions) applyInPlace(sim, a, now);
+      for (const a of actions) sim = engineApply(sim, a, now).state;
       const after = sim.wallets.get(user) ?? 0n;
       return {
         ...base,
         receive: after > before ? after - before : null,
         cluster,
         programId: null,
-        simulation: { ok: true, logs: actions.map((a) => `mock: ${INSTRUCTION_NAMES[a.type] ?? a.type} ok`), unitsConsumed: null },
+        simulation: { ok: true, logs: actions.map((a) => `mock: ${ixName(a.type)} ok`), unitsConsumed: null },
       };
     } catch (e) {
-      if (!(e instanceof RuleError)) throw e;
+      if (!isRuleError(e)) throw e;
       return {
         ...base,
         receive: null,
         cluster,
         programId: null,
-        simulation: { ok: false, error: e.code, message: explainError(e.code), logs: [] },
+        simulation: { ok: false, error: e.name, message: explainError(e.name), logs: [] },
       };
     }
   }
@@ -640,9 +661,10 @@ export class MockData implements PriceLandData {
     await this.ready();
     const now = this.nowS();
     const actions = this.toActions(preview.user, preview.action);
-    // Re-validate against the latest state first, so the whole "transaction" is atomic.
-    const sim = structuredClone(this.state);
-    for (const a of actions) applyInPlace(sim, a, now);
+    // Run the whole "transaction" against the latest state first, so it is atomic: a rejected
+    // step throws the engine's RuleError before anything is committed.
+    let sim = this.state;
+    for (const a of actions) sim = engineApply(sim, a, now).state;
     for (const a of actions) this.apply(a, now);
     this.emit([{ scope: "player", user: preview.user }, { scope: "wallet", user: preview.user }]);
     return { signature: null, mode: "mock" };
@@ -673,9 +695,14 @@ export class MockData implements PriceLandData {
     };
     rekey(s.players);
     rekey(s.wallets);
-    for (const slot of s.slots.values()) {
-      if (slot.topBidder === VIEWER) slot.topBidder = user;
-      slot.bidders = slot.bidders.map((b) => (b === VIEWER ? user : b));
+    // Engine states share entries between versions, so replace slots rather than editing them.
+    for (const [k, slot] of s.slots) {
+      if (slot.topBidder !== VIEWER && !slot.bidders.includes(VIEWER)) continue;
+      s.slots.set(k, {
+        ...slot,
+        topBidder: slot.topBidder === VIEWER ? user : slot.topBidder,
+        bidders: slot.bidders.map((b) => (b === VIEWER ? user : b)),
+      });
     }
     for (const list of this.history.values()) for (const r of list) if (r.user === VIEWER) r.user = user;
     this.emit([{ scope: "all" }]);
@@ -689,10 +716,5 @@ export class MockData implements PriceLandData {
   }
 }
 
-const INSTRUCTION_NAMES: Partial<Record<Action["type"], string>> = {
-  Register: "user_register",
-  Bid: "user_bid",
-  Lock: "user_lock",
-  ClaimRent: "owner_claim_rent",
-  WithdrawRefund: "user_withdraw_refund",
-};
+const ixName = (type: Action["type"]): string =>
+  type in INSTRUCTION_NAMES ? INSTRUCTION_NAMES[type as keyof typeof INSTRUCTION_NAMES] : type;

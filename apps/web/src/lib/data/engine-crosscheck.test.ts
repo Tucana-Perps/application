@@ -1,10 +1,11 @@
-import type { Action, State } from "@priceland/engine";
+// Cross-check of the reducer MockData runs on (@priceland/engine `apply`) against the expected
+// numbers the app's interim reducer was written to. These were the web app's own rule tests before
+// the engine existed; they keep the mock's behaviour pinned to what the UI shows.
+import { apply, checkInvariants, createState, liabilities, RuleError, slotKey, type Action, type State } from "@priceland/engine";
 import { describe, expect, it } from "vitest";
 import { lower } from "../bands";
-import { RuleError } from "../errors";
 import { DEVNET_PARAMS as P } from "../params";
-import { periodStart } from "../rules";
-import { emptyState, escrowLiabilities, mockApply, slotKey } from "./mock-engine";
+import { lockCost, minNextBid, periodStart } from "../rules";
 
 const p = 30n;
 const T = periodStart(P, p);
@@ -14,25 +15,26 @@ const priceIn = (i: bigint) => lower(i) + 1n;
 function run(state: State, steps: [Action, bigint][]): State {
   let s = state;
   for (const [a, now] of steps) {
-    s = mockApply(s, a, now).state;
-    expect(escrowLiabilities(s)).toBe(s.escrow);
+    s = apply(s, a, now).state;
+    expect(liabilities(s)).toBe(s.escrow);
+    checkInvariants(s);
   }
   return s;
 }
 
 function rejects(state: State, action: Action, now: bigint, code: string) {
   try {
-    mockApply(state, action, now);
+    apply(state, action, now);
   } catch (e) {
     expect(e).toBeInstanceOf(RuleError);
-    expect((e as RuleError).code).toBe(code);
+    expect((e as RuleError).name).toBe(code);
     return;
   }
   throw new Error(`expected ${code}`);
 }
 
 function setup(): State {
-  return run(emptyState(), [
+  return run(createState(), [
     [{ type: "Initialize", admin: "admin", params: P, athBandSeed: BAND + 5n, rulebookVersion: "1.0.0" }, T - 7200n],
     [{ type: "Fund", user: "alice", amount: 100_000_000n }, T - 7200n],
     [{ type: "Fund", user: "bob", amount: 100_000_000n }, T - 7200n],
@@ -42,10 +44,10 @@ function setup(): State {
   ]);
 }
 
-describe("mockApply (interim reducer, contract check order)", () => {
+describe("engine apply, as MockData runs it (contract check order)", () => {
   it("does not mutate the input state", () => {
     const s = setup();
-    mockApply(s, { type: "Bid", user: "alice", p, i: BAND, amount: 2_000_000n }, T - 3000n);
+    apply(s, { type: "Bid", user: "alice", p, i: BAND, amount: 2_000_000n }, T - 3000n);
     expect(s.slots.size).toBe(0);
   });
 
@@ -100,7 +102,7 @@ describe("mockApply (interim reducer, contract check order)", () => {
     rejects(s, { type: "Checkpoint", obs: { price: priceIn(BAND), time: T } }, T + 1n, "OracleNotNewer");
     rejects(s, { type: "Checkpoint", obs: { price: priceIn(BAND), time: T + 1n } }, T + 40n, "OracleStale");
     rejects(s, { type: "Checkpoint", obs: { price: 0n, time: T + 2n } }, T + 2n, "OracleBadAnswer");
-    const { state, events } = mockApply(s, { type: "Checkpoint", obs: { price: priceIn(BAND + 9n), time: T + 3n } }, T + 3n);
+    const { state, events } = apply(s, { type: "Checkpoint", obs: { price: priceIn(BAND + 9n), time: T + 3n } }, T + 3n);
     expect(state.config!.athBand).toBe(BAND + 9n);
     expect(events).toContainEqual({ type: "BandsUnlocked", fromBand: BAND + 6n, toBand: BAND + 9n });
   });
@@ -114,5 +116,20 @@ describe("mockApply (interim reducer, contract check order)", () => {
     ]);
     expect(s.wallets.get("alice")).toBe(100_000_000n);
     rejects(s, { type: "WithdrawRefund", user: "alice" }, T - 2700n, "NothingToRefund");
+  });
+
+  it("agrees with the UI's minimum-raise and lock-cost previews", () => {
+    let s = setup();
+    s = run(s, [
+      [{ type: "Checkpoint", obs: { price: priceIn(BAND), time: T - 3100n } }, T - 3100n],
+      [{ type: "Bid", user: "alice", p, i: BAND + 3n, amount: 7_000_001n }, T - 3000n],
+    ]);
+    const slot = s.slots.get(slotKey(p, BAND + 3n))!;
+    const { min } = minNextBid(P, slot, BAND + 3n, BAND);
+    rejects(s, { type: "Bid", user: "bob", p, i: BAND + 3n, amount: min - 1n }, T - 2900n, "BidTooLow");
+    s = run(s, [[{ type: "Bid", user: "bob", p, i: BAND + 3n, amount: min }, T - 2900n]]);
+    const { total } = lockCost(P, min);
+    rejects(s, { type: "Lock", user: "alice", p, i: BAND + 3n, maxCost: total - 1n }, T - 300n, "LockCostExceedsMax");
+    run(s, [[{ type: "Lock", user: "alice", p, i: BAND + 3n, maxCost: total }, T - 300n]]);
   });
 });

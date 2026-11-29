@@ -52,10 +52,17 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
-  transpilePackages: ["@priceland/engine"],
-  // The app imports rulebook JSON and the engine from the workspace root.
+  transpilePackages: ["@priceland/engine", "@priceland/client-solana"],
+  // The app imports rulebook JSON, the engine and the program client from the workspace root.
   turbopack: { root: workspaceRoot },
   outputFileTracingRoot: workspaceRoot,
+  // The workspace packages are TypeScript sources with NodeNext-style "./x.js" imports. Turbopack
+  // cannot map those to ".ts" (no extensionAlias), so dev and build use webpack (see package.json).
+  webpack(config: { resolve?: { extensionAlias?: Record<string, string[]> } }) {
+    config.resolve ??= {};
+    config.resolve.extensionAlias = { ".js": [".ts", ".tsx", ".js"], ".mjs": [".mts", ".mjs"] };
+    return config;
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

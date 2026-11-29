@@ -1,9 +1,9 @@
+import { checkInvariants, liabilities } from "@priceland/engine";
 import { describe, expect, it } from "vitest";
 import { band, lower } from "../bands";
 import type { Candle } from "../hyperliquid";
 import { DEVNET_PARAMS as P } from "../params";
 import { lockWindowStart, minNextBid, periodOf, periodStart } from "../rules";
-import { escrowLiabilities } from "./mock-engine";
 import { MockData, VIEWER } from "./mock-data";
 
 // A fixed clock 50 minutes into period 40, with flat-ish candles around $59,170.
@@ -88,7 +88,8 @@ describe("MockData", () => {
     expect((await m.getFrontierUnlocks()).length).toBeGreaterThan(0);
     // @ts-expect-error reaching into private state for the invariant check
     const s = m.state;
-    expect(escrowLiabilities(s)).toBe(s.escrow);
+    expect(liabilities(s)).toBe(s.escrow);
+    checkInvariants(s);
     m.dispose();
   });
 
