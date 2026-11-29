@@ -1,0 +1,154 @@
+{
+  "name": "bid checks run in contract order",
+  "description": "Times: genesis 1795824000, periodLen 3600, so T(0)=1795824000, T(1)=1795827600, T(2)=1795831200, T(3)=1795834800. CONTRACT Bid checks: 1 Paused, 2 NotRegistered, 3 InvalidBand (i >= 9216), 4 PeriodNotOpen, 5 AuctionClosed, 6 OutsideOpenWindow, 7 SlotLocked, 8 BelowMinBid / BidTooLow, 9 InsufficientFunds. Each failing step below also violates every later check listed in its note; the first one decides. dave is not registered; erin is registered with an empty wallet. Band 9215 is the highest valid band. Lock at T(1)-600: L = 1_200_000, F = 60_000.",
+  "rulebook": "1.0.0",
+  "params": "solana-devnet",
+  "covers": ["Bid", "check-order", "Paused", "NotRegistered", "InvalidBand", "PeriodNotOpen", "AuctionClosed", "SlotLocked", "BelowMinBid", "BidTooLow", "InsufficientFunds", "invariant-4"],
+  "steps": [
+    {
+      "now": "1795826000",
+      "action": {"type": "Initialize", "admin": "admin", "athBandSeed": "4100"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795826000",
+      "action": {"type": "Fund", "user": "alice", "amount": "50000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795826000",
+      "action": {"type": "Fund", "user": "bob", "amount": "10000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795826000",
+      "action": {"type": "Register", "user": "alice"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795826000",
+      "action": {"type": "Register", "user": "bob"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795826000",
+      "action": {"type": "Register", "user": "erin"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795826000",
+      "action": {"type": "OpenPeriod", "p": "1"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795826000",
+      "action": {"type": "SetPaused", "user": "admin", "paused": true},
+      "expect": {
+        "ok": true,
+        "state": {
+          "config.paused": true
+        }
+      }
+    },
+    {
+      "now": "1795826000",
+      "action": {"type": "Bid", "user": "dave", "p": "1", "i": "4096", "amount": "1000000"},
+      "expect": {"ok": false, "error": "Paused"},
+      "notes": "also NotRegistered"
+    },
+    {
+      "now": "1795826000",
+      "action": {"type": "SetPaused", "user": "admin", "paused": false},
+      "expect": {
+        "ok": true,
+        "state": {
+          "config.paused": false
+        }
+      }
+    },
+    {
+      "now": "1795826000",
+      "action": {"type": "Bid", "user": "dave", "p": "2", "i": "9216", "amount": "1"},
+      "expect": {"ok": false, "error": "NotRegistered"},
+      "notes": "also InvalidBand, PeriodNotOpen, BelowMinBid, InsufficientFunds"
+    },
+    {
+      "now": "1795826000",
+      "action": {"type": "Bid", "user": "alice", "p": "2", "i": "9216", "amount": "1"},
+      "expect": {"ok": false, "error": "InvalidBand"},
+      "notes": "also PeriodNotOpen, BelowMinBid"
+    },
+    {
+      "now": "1795826000",
+      "action": {"type": "Bid", "user": "alice", "p": "2", "i": "9215", "amount": "1"},
+      "expect": {"ok": false, "error": "PeriodNotOpen"},
+      "notes": "also BelowMinBid"
+    },
+    {
+      "now": "1795826000",
+      "action": {"type": "Bid", "user": "alice", "p": "1", "i": "9215", "amount": "1000000"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,9215].topBidder": "alice"
+        }
+      },
+      "notes": "band 9215 = bandCount - 1 is valid"
+    },
+    {
+      "now": "1795826000",
+      "action": {"type": "Bid", "user": "erin", "p": "1", "i": "4096", "amount": "999999"},
+      "expect": {"ok": false, "error": "BelowMinBid"},
+      "notes": "also InsufficientFunds"
+    },
+    {
+      "now": "1795826000",
+      "action": {"type": "Bid", "user": "alice", "p": "1", "i": "4096", "amount": "1000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795826000",
+      "action": {"type": "Bid", "user": "erin", "p": "1", "i": "4096", "amount": "1000000"},
+      "expect": {"ok": false, "error": "BidTooLow"},
+      "notes": "needs 1_100_000 (no lastObs, 1 bidder); also InsufficientFunds"
+    },
+    {
+      "now": "1795826000",
+      "action": {"type": "Bid", "user": "erin", "p": "1", "i": "4096", "amount": "1100000"},
+      "expect": {"ok": false, "error": "InsufficientFunds"}
+    },
+    {
+      "now": "1795827000",
+      "action": {"type": "Lock", "user": "bob", "p": "1", "i": "4096", "maxCost": "1260000"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4096].locked": true,
+          "slot[1,4096].topBidder": "bob",
+          "slot[1,4096].topBid": "1200000",
+          "config.ledger.treasury": "60000",
+          "player[alice].refundAmount": "1000000"
+        }
+      },
+      "notes": "now = T(1) - 600"
+    },
+    {
+      "now": "1795827000",
+      "action": {"type": "Bid", "user": "erin", "p": "1", "i": "4096", "amount": "1"},
+      "expect": {"ok": false, "error": "SlotLocked"},
+      "notes": "also BelowMinBid/BidTooLow, InsufficientFunds"
+    },
+    {
+      "now": "1795827600",
+      "action": {"type": "Bid", "user": "erin", "p": "1", "i": "4096", "amount": "1"},
+      "expect": {"ok": false, "error": "AuctionClosed"},
+      "notes": "now = T(1); also SlotLocked, BidTooLow, InsufficientFunds"
+    },
+    {
+      "now": "1795827600",
+      "action": {"type": "Bid", "user": "alice", "p": "1", "i": "4097", "amount": "1000000"},
+      "expect": {"ok": false, "error": "AuctionClosed"},
+      "notes": "a fresh slot of period 1 cannot be bid on at T(1) either (invariant 4)"
+    }
+  ]
+}

@@ -1,0 +1,74 @@
+{
+  "name": "time in a period that is not open is skipped",
+  "description": "Times: genesis 1795824000, periodLen 3600, so T(0)=1795824000, T(1)=1795827600, T(2)=1795831200, T(3)=1795834800. CONTRACT Checkpoint: if Period q isn't open, its piece is skipped (not stored anywhere). Period 2 is opened late (allowed until T(3)) after a checkpoint already passed through it; the skipped piece is not added back. alice owns (1,4096). CP T(2)-25 -> T(2)+30: 25 s to period 1, 30 s skipped. After opening period 2, CP T(2)+50 credits 20 s to (2,4096), which has no bid: unowned.",
+  "rulebook": "1.0.0",
+  "params": "solana-devnet",
+  "covers": ["Checkpoint", "unopened-period", "OpenPeriod"],
+  "steps": [
+    {
+      "now": "1795824000",
+      "action": {"type": "Initialize", "admin": "admin", "athBandSeed": "4100"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "alice", "amount": "10000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "alice"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "OpenPeriod", "p": "1"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "alice", "p": "1", "i": "4096", "amount": "1000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795831175",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795831175"}},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795831230",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795831230"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4096].secs": "25",
+          "period[1].ownedSecs": "25"
+        }
+      }
+    },
+    {
+      "now": "1795831230",
+      "action": {"type": "OpenPeriod", "p": "2"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "period[2].ownedSecs": "0",
+          "period[2].unownedSecs": "0"
+        }
+      },
+      "notes": "the 30 skipped seconds stay skipped"
+    },
+    {
+      "now": "1795831250",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795831250"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "period[2].unownedSecs": "20",
+          "period[2].ownedSecs": "0",
+          "period[1].ownedSecs": "25"
+        }
+      }
+    }
+  ]
+}

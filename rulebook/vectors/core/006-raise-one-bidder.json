@@ -1,0 +1,123 @@
+{
+  "name": "minimum raise with one prior bidder at near, mid and far distance",
+  "description": "CONTRACT Bid raiseBps = maxRaiseBps - bidderDiscount - distanceDiscount. bidderCount before the bid is 1, so bidderDiscount = 0. lastObs.band = 4096. Distances are the tier edges: d = 10 (band 4106, near, -250), d = 50 (band 4146, mid, -125), d = 51 (band 4147, far, 0). Top = 1_000_003 so the ceil is visible: near raise 750: 1_000_003*10750 = 10_750_032_250 / 10000 = 1_075_003.225 -> 1_075_004; mid raise 875: 1_000_003*10875 = 10_875_032_625 / 10000 = 1_087_503.2625 -> 1_087_504; far raise 1000: 1_000_003*11000 = 11_000_033_000 / 10000 = 1_100_003.3 -> 1_100_004. One less than each minimum fails with BidTooLow. Bands 4106, 4146, 4147 are frontier (athBand 4100) and can be bid on (spec 6). End: alice refund 3*1_000_003 = 3_000_009; sumTop 1_075_004+1_087_504+1_100_004 = 3_262_512; escrow 6_262_521 = 3_000_009 + 3_262_512.",
+  "rulebook": "1.0.0",
+  "params": "solana-devnet",
+  "covers": ["Bid", "BidTooLow", "raise-1-bidder-near", "raise-1-bidder-mid", "raise-1-bidder-far", "invariant-3"],
+  "steps": [
+    {
+      "now": "1795824000",
+      "action": {"type": "Initialize", "admin": "admin", "athBandSeed": "4100"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "alice", "amount": "100000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "bob", "amount": "100000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "alice"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "bob"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "OpenPeriod", "p": "1"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795824000"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "config.lastObs.band": "4096",
+          "config.lastObs.time": "1795824000"
+        }
+      },
+      "notes": "price 6000000000000 is in band 4096 [5997653271575, 6003650924847); sets lastObs.band = 4096"
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "alice", "p": "1", "i": "4106", "amount": "1000003"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "alice", "p": "1", "i": "4146", "amount": "1000003"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "alice", "p": "1", "i": "4147", "amount": "1000003"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "bob", "p": "1", "i": "4106", "amount": "1075003"},
+      "expect": {"ok": false, "error": "BidTooLow"},
+      "notes": "d = |4106-4096| = 10: near"
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "bob", "p": "1", "i": "4106", "amount": "1075004"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4106].topBidder": "bob",
+          "slot[1,4106].topBid": "1075004",
+          "slot[1,4106].bidderCount": "2",
+          "player[alice].refundAmount": "1000003"
+        }
+      }
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "bob", "p": "1", "i": "4146", "amount": "1087503"},
+      "expect": {"ok": false, "error": "BidTooLow"},
+      "notes": "d = 50: mid"
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "bob", "p": "1", "i": "4146", "amount": "1087504"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4146].topBid": "1087504",
+          "player[alice].refundAmount": "2000006"
+        }
+      }
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "bob", "p": "1", "i": "4147", "amount": "1100003"},
+      "expect": {"ok": false, "error": "BidTooLow"},
+      "notes": "d = 51: far, no distance discount"
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "bob", "p": "1", "i": "4147", "amount": "1100004"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4147].topBid": "1100004",
+          "player[alice].refundAmount": "3000009",
+          "period[1].sumTop": "3262512",
+          "wallet[alice]": "96999991",
+          "wallet[bob]": "96737488",
+          "escrow": "6262521"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,100 @@
+{
+  "name": "bid needs wallet funds; refunds must be withdrawn before reuse",
+  "description": "CONTRACT Bid check 9: InsufficientFunds if wallet < amount (equal passes). Spec 4.2 [decision]: refunds are pulled, so an outbid user's refund balance is not spendable until WithdrawRefund moves it to the wallet. Raise with no lastObs and 1 bidder: raiseBps = 1000, min = ceil(2_000_000*11000/10000) = 2_200_000. End: escrow 3_200_000 = refunds 0 + sumTop (2_200_000 + 1_000_000) (CONTRACT invariant 3).",
+  "rulebook": "1.0.0",
+  "params": "solana-devnet",
+  "covers": ["Bid", "InsufficientFunds", "WithdrawRefund", "invariant-3"],
+  "steps": [
+    {
+      "now": "1795824000",
+      "action": {"type": "Initialize", "admin": "admin", "athBandSeed": "4100"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "alice", "amount": "100000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "carol", "amount": "2000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "alice"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "carol"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "OpenPeriod", "p": "1"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "carol", "p": "1", "i": "4096", "amount": "2000001"},
+      "expect": {"ok": false, "error": "InsufficientFunds"},
+      "notes": "wallet 2_000_000 < 2_000_001"
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "carol", "p": "1", "i": "4096", "amount": "2000000"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "wallet[carol]": "0",
+          "escrow": "2000000"
+        }
+      },
+      "notes": "wallet == amount passes"
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "alice", "p": "1", "i": "4096", "amount": "2200000"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "player[carol].refundAmount": "2000000",
+          "wallet[alice]": "97800000",
+          "escrow": "4200000",
+          "period[1].sumTop": "2200000"
+        }
+      }
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "carol", "p": "1", "i": "4097", "amount": "1000000"},
+      "expect": {"ok": false, "error": "InsufficientFunds"},
+      "notes": "carol has refundAmount 2_000_000 but wallet 0"
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "WithdrawRefund", "user": "carol"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "wallet[carol]": "2000000",
+          "player[carol].refundAmount": "0",
+          "escrow": "2200000"
+        }
+      }
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "carol", "p": "1", "i": "4097", "amount": "1000000"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "wallet[carol]": "1000000",
+          "escrow": "3200000",
+          "period[1].sumTop": "3200000"
+        }
+      }
+    }
+  ]
+}

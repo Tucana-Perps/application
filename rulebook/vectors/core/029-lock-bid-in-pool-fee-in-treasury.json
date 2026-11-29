@@ -1,0 +1,122 @@
+{
+  "name": "lock bid joins the rent pool; the lock fee does not",
+  "description": "Times: genesis 1795824000, periodLen 3600, so T(0)=1795824000, T(1)=1795827600, T(2)=1795831200, T(3)=1795834800. Spec 4.3: L counts as the winning bid and goes into the pool; F goes to the treasury and never into the pool. Top 2_000_000: L = 2_400_000, F = 120_000. bob earns 60 + 60 = 120 s. Settlement: take = 240_000, pool = 2_160_000, entitlement = floor(2_160_000*120/3600) = 72_000, eventShare 2_088_000. treasury = 120_000 (fee) + 240_000 (take) = 360_000. End: escrow 2_000_000 + 2_520_000 - 2_000_000 (refund) - 72_000 (rent) = 2_448_000 = 360_000 + 2_088_000.",
+  "rulebook": "1.0.0",
+  "params": "solana-devnet",
+  "covers": ["Lock", "settlement", "lock-fee", "invariant-3"],
+  "steps": [
+    {
+      "now": "1795824000",
+      "action": {"type": "Initialize", "admin": "admin", "athBandSeed": "4100"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "alice", "amount": "100000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "bob", "amount": "100000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "alice"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "bob"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "OpenPeriod", "p": "1"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "alice", "p": "1", "i": "4096", "amount": "2000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795827000",
+      "action": {"type": "Lock", "user": "bob", "p": "1", "i": "4096", "maxCost": "2520000"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "period[1].sumTop": "2400000",
+          "config.ledger.treasury": "120000",
+          "player[alice].refundAmount": "2000000"
+        }
+      }
+    },
+    {
+      "now": "1795827600",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795827600"}},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795827660",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795827660"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4096].secs": "60"
+        }
+      }
+    },
+    {
+      "now": "1795831200",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795831200"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4096].secs": "120"
+        }
+      },
+      "notes": "interval 3540 capped at 60"
+    },
+    {
+      "now": "1795831200",
+      "action": {"type": "WithdrawRefund", "user": "alice"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "wallet[alice]": "100000000"
+        }
+      }
+    },
+    {
+      "now": "1795831200",
+      "action": {"type": "ClaimRent", "user": "bob", "p": "1", "i": "4096"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "period[1].pool": "2160000",
+          "period[1].entitlement": "72000",
+          "config.ledger.treasury": "360000",
+          "config.ledger.eventPool": "2088000",
+          "wallet[bob]": "97552000",
+          "escrow": "2448000"
+        }
+      },
+      "notes": "bob 100_000_000 - 2_520_000 + 72_000"
+    },
+    {
+      "now": "1795831200",
+      "action": {"type": "Sweep", "p": "1"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "config.ledger.eventPool": "2088000",
+          "escrow": "2448000"
+        },
+        "events": [
+          {"type": "PeriodSwept", "p": "1", "amount": "0"}
+        ]
+      }
+    }
+  ]
+}

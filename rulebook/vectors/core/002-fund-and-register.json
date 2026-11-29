@@ -1,0 +1,64 @@
+{
+  "name": "fund credits a wallet; register creates a player once",
+  "description": "CONTRACT Fund (harness only) credits the user's wallet outside escrow; credits add up. CONTRACT Register creates Player { refundAmount: 0 } and fails with AlreadyRegistered the second time. A user can register with an empty wallet.",
+  "rulebook": "1.0.0",
+  "params": "solana-devnet",
+  "covers": ["Fund", "Register", "AlreadyRegistered"],
+  "steps": [
+    {
+      "now": "1795824000",
+      "action": {"type": "Initialize", "admin": "admin", "athBandSeed": "4100"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "alice", "amount": "5000000"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "wallet[alice]": "5000000",
+          "escrow": "0"
+        }
+      }
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "alice", "amount": "1"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "wallet[alice]": "5000001",
+          "escrow": "0"
+        }
+      },
+      "notes": "5_000_000 + 1"
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "alice"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "player[alice].refundAmount": "0",
+          "wallet[alice]": "5000001"
+        }
+      }
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "alice"},
+      "expect": {"ok": false, "error": "AlreadyRegistered"}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "bob"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "player[bob].refundAmount": "0",
+          "wallet[bob]": "0"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,61 @@
+{
+  "name": "lock price that does not fit u64 fails with MathOverflow",
+  "description": "CONTRACT Conventions: every value must fit u64 or the action fails with MathOverflow. Top bid 16_000_000_000_000_000_000 (fits u64; max 18_446_744_073_709_551_615). L = ceil(top*12000/10000) = 19_200_000_000_000_000_000 does not fit, so the lock fails with MathOverflow even though maxCost is the u64 maximum. (Literal reading; see README ambiguities.) The minimum raise 17_600_000_000_000_000_000 does fit, so a bid by bob fails only on funds. Total funded supply 18e18 fits u64.",
+  "rulebook": "1.0.0",
+  "params": "solana-devnet",
+  "covers": ["Lock", "MathOverflow"],
+  "steps": [
+    {
+      "now": "1795824000",
+      "action": {"type": "Initialize", "admin": "admin", "athBandSeed": "4100"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "alice", "amount": "16000000000000000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "bob", "amount": "2000000000000000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "alice"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "bob"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "OpenPeriod", "p": "1"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "alice", "p": "1", "i": "4096", "amount": "16000000000000000000"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "escrow": "16000000000000000000",
+          "wallet[alice]": "0"
+        }
+      }
+    },
+    {
+      "now": "1795827000",
+      "action": {"type": "Lock", "user": "bob", "p": "1", "i": "4096", "maxCost": "18446744073709551615"},
+      "expect": {"ok": false, "error": "MathOverflow"}
+    },
+    {
+      "now": "1795827000",
+      "action": {"type": "Bid", "user": "bob", "p": "1", "i": "4096", "amount": "17600000000000000000"},
+      "expect": {"ok": false, "error": "InsufficientFunds"},
+      "notes": "min raise = 16e18 * 1.1 = 17.6e18 (no lastObs, 1 bidder) fits u64; bob has 2e18"
+    }
+  ]
+}

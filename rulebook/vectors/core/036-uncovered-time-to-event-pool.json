@@ -1,0 +1,83 @@
+{
+  "name": "time before the first checkpoint is uncovered and goes to the event pool",
+  "description": "Times: genesis 1795824000, periodLen 3600, so T(0)=1795824000, T(1)=1795827600, T(2)=1795831200, T(3)=1795834800. Spec 5.3: uncoveredSecs, the time before the first checkpoint ever made, pays the event pool; the engine gets this for free because eventShare = pool - floor(pool*ownedSecs/3600). The first checkpoint is at T(1)+1800, so period 1's first 1800 s are uncovered. alice earns 60 + 60 = 120 s. sumTop 3_600_000: take 360_000, pool 3_240_000 (900 per second), entitlement 3_240_000*120/3600 = 108_000, eventShare 3_132_000. ownedSecs + unownedSecs = 120 <= 3600 (invariant 2).",
+  "rulebook": "1.0.0",
+  "params": "solana-devnet",
+  "covers": ["settlement", "uncovered", "invariant-2", "invariant-3"],
+  "steps": [
+    {
+      "now": "1795824000",
+      "action": {"type": "Initialize", "admin": "admin", "athBandSeed": "4100"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "alice", "amount": "10000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "alice"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "OpenPeriod", "p": "1"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "alice", "p": "1", "i": "4096", "amount": "3600000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795829400",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795829400"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4096].secs": "0"
+        }
+      }
+    },
+    {
+      "now": "1795829460",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795829460"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4096].secs": "60"
+        }
+      }
+    },
+    {
+      "now": "1795831200",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795831200"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4096].secs": "120",
+          "period[1].ownedSecs": "120",
+          "period[1].unownedSecs": "0"
+        }
+      }
+    },
+    {
+      "now": "1795831200",
+      "action": {"type": "ClaimRent", "user": "alice", "p": "1", "i": "4096"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "period[1].pool": "3240000",
+          "period[1].entitlement": "108000",
+          "period[1].claimedTotal": "108000",
+          "config.ledger.treasury": "360000",
+          "config.ledger.eventPool": "3132000",
+          "wallet[alice]": "6508000",
+          "escrow": "3492000"
+        }
+      },
+      "notes": "alice 10_000_000 - 3_600_000 + 108_000; escrow 3_600_000 - 108_000 = 360_000 + 3_132_000"
+    }
+  ]
+}

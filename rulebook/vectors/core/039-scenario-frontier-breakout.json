@@ -1,0 +1,281 @@
+{
+  "name": "scenario: breakout into frontier bands that were bid on beforehand",
+  "description": "Times: genesis 1795824000, periodLen 3600, so T(0)=1795824000, T(1)=1795827600, T(2)=1795831200, T(3)=1795834800. athBand starts at 4100. alice and bob bid on frontier bands 4105 and 4108 before they unlock; dave outbids bob, then bob locks back. Price climbs 4096 -> 4100 -> 4105 -> 4108, then falls to 4103. Unlocks: 4101..4105, then 4106..4108. Period 1 seconds: carol 60 (band 4096), alice 30 (4105), bob 50+30 = 80 (4108), unowned 30 (4100) + 60 (4103) = 90. Money in: carol 5_000_000, alice 1_000_000, bob 1_500_000 + 2_055_375, dave 1_631_250; total 11_186_625. sumTop 7_957_500: take 795_750, pool 7_161_750, entitlement 338_193, eventShare 6_823_557. Out: rent 338_193, refunds 3_131_250. Final escrow 7_717_182 = treasury 893_625 + eventPool 6_823_557.",
+  "rulebook": "1.0.0",
+  "params": "solana-devnet",
+  "covers": ["scenario", "frontier", "BandsUnlocked", "Lock", "settlement", "invariant-3", "invariant-5"],
+  "steps": [
+    {
+      "now": "1795824000",
+      "action": {"type": "Initialize", "admin": "admin", "athBandSeed": "4100"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "alice", "amount": "20000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "bob", "amount": "20000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "carol", "amount": "20000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "dave", "amount": "20000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "alice"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "bob"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "carol"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "dave"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "OpenPeriod", "p": "1"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795824000"}},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "carol", "p": "1", "i": "4096", "amount": "5000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "alice", "p": "1", "i": "4105", "amount": "1000000"},
+      "expect": {"ok": true},
+      "notes": "frontier slot (athBand 4100)"
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "bob", "p": "1", "i": "4108", "amount": "1500000"},
+      "expect": {"ok": true},
+      "notes": "frontier slot"
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "dave", "p": "1", "i": "4108", "amount": "1631249"},
+      "expect": {"ok": false, "error": "BidTooLow"},
+      "notes": "d = 12 (mid), 1 bidder: raise 875; 1_500_000*10875/10000 = 1_631_250"
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "dave", "p": "1", "i": "4108", "amount": "1631250"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "player[bob].refundAmount": "1500000"
+        }
+      }
+    },
+    {
+      "now": "1795827590",
+      "action": {"type": "Lock", "user": "bob", "p": "1", "i": "4108", "maxCost": "2055375"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4108].topBidder": "bob",
+          "slot[1,4108].topBid": "1957500",
+          "player[dave].refundAmount": "1631250",
+          "config.ledger.treasury": "97875",
+          "period[1].sumTop": "7957500"
+        }
+      },
+      "notes": "L = ceil(1_631_250*1.2) = 1_957_500; F = ceil(97_875) = 97_875; sumTop 5_000_000 + 1_000_000 + 1_957_500"
+    },
+    {
+      "now": "1795827600",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795827600"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "period[1].ownedSecs": "0"
+        }
+      },
+      "notes": "the credited 60 s lie in period 0 (not open)"
+    },
+    {
+      "now": "1795827660",
+      "action": {"type": "Checkpoint", "obs": {"price": "6024000000000", "time": "1795827660"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4096].secs": "60",
+          "config.athBand": "4100"
+        }
+      }
+    },
+    {
+      "now": "1795827690",
+      "action": {"type": "Checkpoint", "obs": {"price": "6055000000000", "time": "1795827690"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "period[1].unownedSecs": "30",
+          "config.athBand": "4105"
+        },
+        "events": [
+          {"type": "BandsUnlocked", "fromBand": "4101", "toBand": "4105"}
+        ]
+      }
+    },
+    {
+      "now": "1795827720",
+      "action": {"type": "Checkpoint", "obs": {"price": "6073000000000", "time": "1795827720"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4105].secs": "30",
+          "config.athBand": "4108"
+        },
+        "events": [
+          {"type": "BandsUnlocked", "fromBand": "4106", "toBand": "4108"}
+        ]
+      }
+    },
+    {
+      "now": "1795827770",
+      "action": {"type": "Checkpoint", "obs": {"price": "6073000000000", "time": "1795827770"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4108].secs": "50"
+        }
+      }
+    },
+    {
+      "now": "1795827800",
+      "action": {"type": "Checkpoint", "obs": {"price": "6042000000000", "time": "1795827800"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4108].secs": "80",
+          "config.athBand": "4108"
+        }
+      },
+      "notes": "price falls back; athBand stays"
+    },
+    {
+      "now": "1795831200",
+      "action": {"type": "Checkpoint", "obs": {"price": "6042000000000", "time": "1795831200"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "period[1].unownedSecs": "90",
+          "period[1].ownedSecs": "170"
+        }
+      },
+      "notes": "60 s in band 4103 (no slot); period 1 covered"
+    },
+    {
+      "now": "1795831200",
+      "action": {"type": "ClaimRent", "user": "carol", "p": "1", "i": "4096"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "period[1].pool": "7161750",
+          "period[1].entitlement": "338193",
+          "config.ledger.treasury": "893625",
+          "config.ledger.eventPool": "6823557",
+          "wallet[carol]": "15119362"
+        },
+        "events": [
+          {"type": "RentClaimed", "user": "carol", "amount": "119362"}
+        ]
+      },
+      "notes": "take 795_750, pool 7_161_750; entitlement floor(7_161_750*170/3600) = floor(338_193.75); carol floor(7_161_750*60/3600) = floor(119_362.5); treasury 97_875 + 795_750"
+    },
+    {
+      "now": "1795831200",
+      "action": {"type": "ClaimRent", "user": "alice", "p": "1", "i": "4105"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "wallet[alice]": "19059681"
+        },
+        "events": [
+          {"type": "RentClaimed", "user": "alice", "amount": "59681"}
+        ]
+      },
+      "notes": "floor(7_161_750*30/3600) = floor(59_681.25)"
+    },
+    {
+      "now": "1795831200",
+      "action": {"type": "ClaimRent", "user": "bob", "p": "1", "i": "4108"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "period[1].claimedTotal": "338193"
+        },
+        "events": [
+          {"type": "RentClaimed", "user": "bob", "amount": "159150"}
+        ]
+      },
+      "notes": "7_161_750*80/3600 = 159_150 exactly; sum 338_193, no dust"
+    },
+    {
+      "now": "1795831200",
+      "action": {"type": "Sweep", "p": "1"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "config.ledger.eventPool": "6823557",
+          "escrow": "10848432"
+        },
+        "events": [
+          {"type": "PeriodSwept", "amount": "0"}
+        ]
+      },
+      "notes": "escrow = refunds 3_131_250 + treasury 893_625 + eventPool 6_823_557"
+    },
+    {
+      "now": "1795831200",
+      "action": {"type": "WithdrawRefund", "user": "bob"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "wallet[bob]": "18103775"
+        }
+      },
+      "notes": "20_000_000 - 1_500_000 - 2_055_375 + 159_150 + 1_500_000"
+    },
+    {
+      "now": "1795831200",
+      "action": {"type": "WithdrawRefund", "user": "dave"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "wallet[dave]": "20000000",
+          "escrow": "7717182",
+          "config.athBand": "4108"
+        }
+      },
+      "notes": "escrow = treasury 893_625 + eventPool 6_823_557"
+    }
+  ]
+}

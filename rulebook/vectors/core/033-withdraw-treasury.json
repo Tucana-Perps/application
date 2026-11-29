@@ -1,0 +1,92 @@
+{
+  "name": "treasury withdrawal is admin-only and limited to the treasury figure",
+  "description": "CONTRACT WithdrawTreasury: Unauthorized unless the caller is admin, then InsufficientTreasury if amount > treasury; pays the admin wallet. Treasury holds one lock fee: top 1_000_000 -> L 1_200_000, F 60_000. End: escrow 2_260_000 - 60_000 = 2_200_000 = refund alice 1_000_000 + sumTop 1_200_000.",
+  "rulebook": "1.0.0",
+  "params": "solana-devnet",
+  "covers": ["WithdrawTreasury", "Unauthorized", "InsufficientTreasury", "check-order", "invariant-3"],
+  "steps": [
+    {
+      "now": "1795824000",
+      "action": {"type": "Initialize", "admin": "admin", "athBandSeed": "4100"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "alice", "amount": "10000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "bob", "amount": "10000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "alice"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "bob"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "OpenPeriod", "p": "1"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "alice", "p": "1", "i": "4096", "amount": "1000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795827500",
+      "action": {"type": "Lock", "user": "bob", "p": "1", "i": "4096", "maxCost": "1260000"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "config.ledger.treasury": "60000",
+          "escrow": "2260000"
+        }
+      }
+    },
+    {
+      "now": "1795827500",
+      "action": {"type": "WithdrawTreasury", "user": "bob", "amount": "1"},
+      "expect": {"ok": false, "error": "Unauthorized"}
+    },
+    {
+      "now": "1795827500",
+      "action": {"type": "WithdrawTreasury", "user": "bob", "amount": "1000000000"},
+      "expect": {"ok": false, "error": "Unauthorized"},
+      "notes": "also exceeds treasury"
+    },
+    {
+      "now": "1795827500",
+      "action": {"type": "WithdrawTreasury", "user": "admin", "amount": "60001"},
+      "expect": {"ok": false, "error": "InsufficientTreasury"}
+    },
+    {
+      "now": "1795827500",
+      "action": {"type": "WithdrawTreasury", "user": "admin", "amount": "60000"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "config.ledger.treasury": "0",
+          "wallet[admin]": "60000",
+          "escrow": "2200000"
+        },
+        "events": [
+          {"type": "TreasuryWithdrawn", "amount": "60000"}
+        ]
+      },
+      "notes": "amount == treasury passes"
+    },
+    {
+      "now": "1795827500",
+      "action": {"type": "WithdrawTreasury", "user": "admin", "amount": "1"},
+      "expect": {"ok": false, "error": "InsufficientTreasury"}
+    }
+  ]
+}

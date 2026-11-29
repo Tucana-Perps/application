@@ -1,0 +1,141 @@
+{
+  "name": "lock window boundaries and lock check order",
+  "description": "Times: genesis 1795824000, periodLen 3600, so T(0)=1795824000, T(1)=1795827600, T(2)=1795831200, T(3)=1795834800. CONTRACT Lock checks: 1 Paused, 2 NotRegistered, 3 InvalidBand, 4 PeriodNotOpen, 5 AuctionClosed (now >= T(p)), 6 NotInLockWindow (now < T(p) - 600), 7 SlotLocked, 8 NoTopBid, 9 LockCostExceedsMax, 10 InsufficientFunds. The window is [T(1)-600, T(1)) = [1795827000, 1795827600): T-601 fails, T-600 passes, T-1 passes, T fails with AuctionClosed. Each lock: top 1_000_000, L = 1_200_000, F = 60_000. End: refunds alice 2_000_000; sumTop 1_200_000+1_200_000+1_000_000 = 3_400_000; treasury 120_000; escrow 3_000_000 + 2*1_260_000 = 5_520_000.",
+  "rulebook": "1.0.0",
+  "params": "solana-devnet",
+  "covers": ["Lock", "NotInLockWindow", "NoTopBid", "NotRegistered", "InvalidBand", "PeriodNotOpen", "AuctionClosed", "lock-window", "check-order", "invariant-4", "invariant-3"],
+  "steps": [
+    {
+      "now": "1795824000",
+      "action": {"type": "Initialize", "admin": "admin", "athBandSeed": "4100"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "alice", "amount": "100000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "bob", "amount": "100000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "alice"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "bob"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "OpenPeriod", "p": "1"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "alice", "p": "1", "i": "4096", "amount": "1000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "alice", "p": "1", "i": "4097", "amount": "1000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "alice", "p": "1", "i": "4098", "amount": "1000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795826999",
+      "action": {"type": "Lock", "user": "bob", "p": "1", "i": "4096", "maxCost": "1260000"},
+      "expect": {"ok": false, "error": "NotInLockWindow"},
+      "notes": "now = T(1) - 601"
+    },
+    {
+      "now": "1795826999",
+      "action": {"type": "Lock", "user": "bob", "p": "1", "i": "4099", "maxCost": "0"},
+      "expect": {"ok": false, "error": "NotInLockWindow"},
+      "notes": "also NoTopBid and maxCost 0"
+    },
+    {
+      "now": "1795827000",
+      "action": {"type": "Lock", "user": "bob", "p": "1", "i": "4096", "maxCost": "1260000"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4096].locked": true
+        }
+      },
+      "notes": "now = T(1) - 600"
+    },
+    {
+      "now": "1795827000",
+      "action": {"type": "Lock", "user": "bob", "p": "1", "i": "4099", "maxCost": "0"},
+      "expect": {"ok": false, "error": "NoTopBid"},
+      "notes": "also LockCostExceedsMax"
+    },
+    {
+      "now": "1795827000",
+      "action": {"type": "Lock", "user": "dave", "p": "2", "i": "9216", "maxCost": "0"},
+      "expect": {"ok": false, "error": "NotRegistered"},
+      "notes": "also InvalidBand, PeriodNotOpen"
+    },
+    {
+      "now": "1795827000",
+      "action": {"type": "Lock", "user": "bob", "p": "2", "i": "9216", "maxCost": "0"},
+      "expect": {"ok": false, "error": "InvalidBand"},
+      "notes": "also PeriodNotOpen"
+    },
+    {
+      "now": "1795827000",
+      "action": {"type": "Lock", "user": "bob", "p": "2", "i": "4096", "maxCost": "0"},
+      "expect": {"ok": false, "error": "PeriodNotOpen"}
+    },
+    {
+      "now": "1795827599",
+      "action": {"type": "Lock", "user": "bob", "p": "1", "i": "4097", "maxCost": "1260000"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4097].locked": true,
+          "slot[1,4097].topBidder": "bob",
+          "config.ledger.treasury": "120000",
+          "escrow": "5520000"
+        }
+      },
+      "notes": "now = T(1) - 1: a lock in the last second"
+    },
+    {
+      "now": "1795827600",
+      "action": {"type": "Lock", "user": "bob", "p": "1", "i": "4098", "maxCost": "1260000"},
+      "expect": {"ok": false, "error": "AuctionClosed"},
+      "notes": "now = T(1)"
+    },
+    {
+      "now": "1795827600",
+      "action": {"type": "Lock", "user": "bob", "p": "1", "i": "4096", "maxCost": "1260000"},
+      "expect": {"ok": false, "error": "AuctionClosed"},
+      "notes": "also SlotLocked"
+    },
+    {
+      "now": "1795827600",
+      "action": {"type": "WithdrawRefund", "user": "alice"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4098].topBidder": "alice",
+          "slot[1,4098].locked": false,
+          "period[1].sumTop": "3400000",
+          "wallet[alice]": "99000000",
+          "escrow": "3520000"
+        }
+      },
+      "notes": "alice withdraws 2_000_000; 97_000_000 + 2_000_000"
+    }
+  ]
+}

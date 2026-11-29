@@ -1,0 +1,173 @@
+{
+  "name": "settlement rounding: take floor, entitlement floor, dust swept",
+  "description": "Times: genesis 1795824000, periodLen 3600, so T(0)=1795824000, T(1)=1795827600, T(2)=1795831200, T(3)=1795834800. CONTRACT Period settlement: take = floor(sumTop*1000/10000), pool = sumTop - take, entitlement = floor(pool*ownedSecs/3600); treasury += take; eventPool += pool - entitlement. ClaimRent pays floor(pool*secs/3600). Sweep adds entitlement - claimedTotal (the dust) to the event pool. sumTop = 1_666_668 + 1_666_669 = 3_333_337; take = floor(333_333.7) = 333_333; pool = 3_000_004. alice 37 s, bob 50 s, unowned 60 s; ownedSecs 87. entitlement = floor(3_000_004*87/3600) = floor(261_000_348/3600) = 72_500 (rem 348). alice = floor(111_000_148/3600) = 30_833 (rem 1_348); bob = floor(150_000_200/3600) = 41_666 (rem 2_600). claimedTotal 72_499, dust 1. eventShare = 3_000_004 - 72_500 = 2_927_504, plus dust 1 = 2_927_505. End: escrow 3_333_337 - 72_499 = 3_260_838 = treasury 333_333 + eventPool 2_927_505.",
+  "rulebook": "1.0.0",
+  "params": "solana-devnet",
+  "covers": ["settlement", "take-floor", "entitlement-floor", "event-share-remainder", "ClaimRent", "Sweep", "dust", "PeriodNotCovered", "SweepNotAllowed", "AlreadySwept", "PeriodSettled", "invariant-1", "invariant-3"],
+  "steps": [
+    {
+      "now": "1795824000",
+      "action": {"type": "Initialize", "admin": "admin", "athBandSeed": "4100"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "alice", "amount": "100000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "bob", "amount": "100000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "alice"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "bob"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "OpenPeriod", "p": "1"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "alice", "p": "1", "i": "4096", "amount": "1666668"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "bob", "p": "1", "i": "4097", "amount": "1666669"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "period[1].sumTop": "3333337"
+        }
+      }
+    },
+    {
+      "now": "1795827600",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795827600"}},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795827637",
+      "action": {"type": "Checkpoint", "obs": {"price": "6006000000000", "time": "1795827637"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4096].secs": "37"
+        }
+      }
+    },
+    {
+      "now": "1795827687",
+      "action": {"type": "Checkpoint", "obs": {"price": "6012000000000", "time": "1795827687"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4097].secs": "50",
+          "period[1].ownedSecs": "87"
+        }
+      }
+    },
+    {
+      "now": "1795831199",
+      "action": {"type": "ClaimRent", "user": "alice", "p": "1", "i": "4096"},
+      "expect": {"ok": false, "error": "PeriodNotCovered"},
+      "notes": "lastObs.time = T(1)+87 < T(2)"
+    },
+    {
+      "now": "1795831199",
+      "action": {"type": "Sweep", "p": "1"},
+      "expect": {"ok": false, "error": "PeriodNotCovered"}
+    },
+    {
+      "now": "1795831200",
+      "action": {"type": "Checkpoint", "obs": {"price": "6012000000000", "time": "1795831200"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "period[1].unownedSecs": "60",
+          "config.lastObs.time": "1795831200"
+        }
+      },
+      "notes": "covers period 1: lastObs.time = T(1) + 3600; 60 s of band 4098 unowned"
+    },
+    {
+      "now": "1795831200",
+      "action": {"type": "ClaimRent", "user": "alice", "p": "1", "i": "4096"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "period[1].settled": true,
+          "period[1].pool": "3000004",
+          "period[1].entitlement": "72500",
+          "period[1].claimedCount": "1",
+          "period[1].claimedTotal": "30833",
+          "slot[1,4096].claimed": true,
+          "config.ledger.treasury": "333333",
+          "config.ledger.eventPool": "2927504",
+          "wallet[alice]": "98364165",
+          "escrow": "3302504"
+        },
+        "events": [
+          {"type": "PeriodSettled", "p": "1", "take": "333333", "pool": "3000004", "entitlement": "72500", "eventShare": "2927504"},
+          {"type": "RentClaimed", "user": "alice", "p": "1", "i": "4096", "amount": "30833"}
+        ]
+      },
+      "notes": "first claim settles; alice 100_000_000 - 1_666_668 + 30_833"
+    },
+    {
+      "now": "1795831200",
+      "action": {"type": "Sweep", "p": "1"},
+      "expect": {"ok": false, "error": "SweepNotAllowed"},
+      "notes": "claimedCount 1 != bidSlotCount 2"
+    },
+    {
+      "now": "1795831200",
+      "action": {"type": "ClaimRent", "user": "bob", "p": "1", "i": "4097"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "period[1].claimedCount": "2",
+          "period[1].claimedTotal": "72499",
+          "config.ledger.treasury": "333333",
+          "config.ledger.eventPool": "2927504",
+          "wallet[bob]": "98374997",
+          "escrow": "3260838"
+        },
+        "events": [
+          {"type": "RentClaimed", "user": "bob", "amount": "41666"}
+        ]
+      },
+      "notes": "settles only once; bob 100_000_000 - 1_666_669 + 41_666"
+    },
+    {
+      "now": "1795831200",
+      "action": {"type": "Sweep", "p": "1"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "period[1].swept": true,
+          "config.ledger.eventPool": "2927505",
+          "escrow": "3260838"
+        },
+        "events": [
+          {"type": "PeriodSwept", "p": "1", "amount": "1"}
+        ]
+      },
+      "notes": "dust 72_500 - 72_499 = 1"
+    },
+    {
+      "now": "1795831200",
+      "action": {"type": "Sweep", "p": "1"},
+      "expect": {"ok": false, "error": "AlreadySwept"}
+    }
+  ]
+}

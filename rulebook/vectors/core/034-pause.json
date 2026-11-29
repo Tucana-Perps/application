@@ -1,0 +1,231 @@
+{
+  "name": "pause blocks bids, locks and checkpoints but not claims or refunds",
+  "description": "Times: genesis 1795824000, periodLen 3600, so T(0)=1795824000, T(1)=1795827600, T(2)=1795831200, T(3)=1795834800. CONTRACT: only Bid, Lock and Checkpoint have a Paused check; ClaimRent and WithdrawRefund work while paused (spec 5.2, security 3.1). SetPaused is admin-only (Unauthorized). Register, OpenPeriod, Sweep and WithdrawTreasury list no Paused check, so they also work. Paused time is not credited: the first checkpoint after unpausing is capped at 60 s like any gap (spec 5.2). Period 1: bob owns (1,4096) with 1_100_000, earns 40 + 60 = 100 s: take 110_000, pool 990_000, entitlement floor(990_000*100/3600) = 27_500, eventShare 962_500. End: escrow 3_100_000 - 27_500 - 1_000_000 - 110_000 = 1_962_500 = eventPool 962_500 + period 3 sumTop 1_000_000.",
+  "rulebook": "1.0.0",
+  "params": "solana-devnet",
+  "covers": ["SetPaused", "Paused", "Unauthorized", "pause-claim", "pause-refund", "gap-cap", "PausedSet", "invariant-3"],
+  "steps": [
+    {
+      "now": "1795824000",
+      "action": {"type": "Initialize", "admin": "admin", "athBandSeed": "4100"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "alice", "amount": "10000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "bob", "amount": "10000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "carol", "amount": "10000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "alice"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "bob"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "carol"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "OpenPeriod", "p": "1"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "OpenPeriod", "p": "2"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "OpenPeriod", "p": "3"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "alice", "p": "1", "i": "4096", "amount": "1000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "bob", "p": "1", "i": "4096", "amount": "1100000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795827600",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795827600"}},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795827640",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795827640"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4096].secs": "40"
+        }
+      }
+    },
+    {
+      "now": "1795831200",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795831200"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4096].secs": "100"
+        }
+      }
+    },
+    {
+      "now": "1795831210",
+      "action": {"type": "SetPaused", "user": "bob", "paused": true},
+      "expect": {"ok": false, "error": "Unauthorized"}
+    },
+    {
+      "now": "1795831210",
+      "action": {"type": "SetPaused", "user": "admin", "paused": true},
+      "expect": {
+        "ok": true,
+        "state": {
+          "config.paused": true
+        }
+      }
+    },
+    {
+      "now": "1795831210",
+      "action": {"type": "Bid", "user": "carol", "p": "3", "i": "4096", "amount": "1000000"},
+      "expect": {"ok": false, "error": "Paused"}
+    },
+    {
+      "now": "1795831210",
+      "action": {"type": "Lock", "user": "carol", "p": "3", "i": "4096", "maxCost": "0"},
+      "expect": {"ok": false, "error": "Paused"},
+      "notes": "also NotInLockWindow and NoTopBid"
+    },
+    {
+      "now": "1795831210",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795831210"}},
+      "expect": {"ok": false, "error": "Paused"}
+    },
+    {
+      "now": "1795831210",
+      "action": {"type": "ClaimRent", "user": "bob", "p": "1", "i": "4096"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "period[1].entitlement": "27500",
+          "wallet[bob]": "8927500",
+          "config.ledger.eventPool": "962500"
+        },
+        "events": [
+          {"type": "RentClaimed", "user": "bob", "amount": "27500"}
+        ]
+      },
+      "notes": "claims work while paused; 10_000_000 - 1_100_000 + 27_500"
+    },
+    {
+      "now": "1795831210",
+      "action": {"type": "WithdrawRefund", "user": "alice"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "wallet[alice]": "10000000",
+          "player[alice].refundAmount": "0"
+        }
+      },
+      "notes": "refunds work while paused"
+    },
+    {
+      "now": "1795831210",
+      "action": {"type": "Register", "user": "dave"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "player[dave].refundAmount": "0"
+        }
+      }
+    },
+    {
+      "now": "1795831210",
+      "action": {"type": "OpenPeriod", "p": "4"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "period[4].sumTop": "0"
+        }
+      }
+    },
+    {
+      "now": "1795831210",
+      "action": {"type": "Sweep", "p": "1"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "period[1].swept": true
+        }
+      }
+    },
+    {
+      "now": "1795831210",
+      "action": {"type": "WithdrawTreasury", "user": "admin", "amount": "110000"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "config.ledger.treasury": "0",
+          "wallet[admin]": "110000"
+        }
+      }
+    },
+    {
+      "now": "1795831700",
+      "action": {"type": "SetPaused", "user": "admin", "paused": false},
+      "expect": {
+        "ok": true,
+        "state": {
+          "config.paused": false
+        },
+        "events": [
+          {"type": "PausedSet", "paused": false}
+        ]
+      }
+    },
+    {
+      "now": "1795831700",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795831700"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "period[2].unownedSecs": "60",
+          "period[2].ownedSecs": "0"
+        }
+      },
+      "notes": "500 s since the last checkpoint: 60 credited (no bid on (2,4096): unowned), 440 s gap"
+    },
+    {
+      "now": "1795831700",
+      "action": {"type": "Bid", "user": "carol", "p": "3", "i": "4096", "amount": "1000000"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "period[3].sumTop": "1000000",
+          "config.ledger.eventPool": "962500",
+          "escrow": "1962500"
+        }
+      }
+    }
+  ]
+}

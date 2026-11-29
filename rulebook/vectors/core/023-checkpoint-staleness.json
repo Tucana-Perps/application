@@ -1,0 +1,49 @@
+{
+  "name": "checkpoint staleness boundaries",
+  "description": "CONTRACT Checkpoint check 2: OracleStale if now - obs.time > maxStalenessSecs (30) or obs.time > now. Age 31 fails, age 30 passes, 1 s in the future fails, age 0 passes. No period is open, so nothing is credited.",
+  "rulebook": "1.0.0",
+  "params": "solana-devnet",
+  "covers": ["Checkpoint", "OracleStale", "staleness"],
+  "steps": [
+    {
+      "now": "1795828000",
+      "action": {"type": "Initialize", "admin": "admin", "athBandSeed": "4100"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795828000",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795827969"}},
+      "expect": {"ok": false, "error": "OracleStale"},
+      "notes": "age 31"
+    },
+    {
+      "now": "1795828000",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795827970"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "config.lastObs.time": "1795827970"
+        }
+      },
+      "notes": "age 30"
+    },
+    {
+      "now": "1795828010",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795828011"}},
+      "expect": {"ok": false, "error": "OracleStale"},
+      "notes": "obs.time = now + 1"
+    },
+    {
+      "now": "1795828010",
+      "action": {"type": "Checkpoint", "obs": {"price": "6006000000000", "time": "1795828010"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "config.lastObs.time": "1795828010",
+          "config.lastObs.band": "4097"
+        }
+      },
+      "notes": "age 0"
+    }
+  ]
+}

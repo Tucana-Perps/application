@@ -1,0 +1,116 @@
+{
+  "name": "each period's pool pays only that period's owners",
+  "description": "Times: genesis 1795824000, periodLen 3600, so T(0)=1795824000, T(1)=1795827600, T(2)=1795831200, T(3)=1795834800. Spec 2.3 closed pools and 5.3 claims. alice owns (1,4096) for 1_000_000, bob owns (2,4096) for 5_000_000. Price sits in band 4096 across T(2): 30 s to each period. Period 1 is covered at T(2)+30 and claimable; period 2 is not covered until T(3). Period 1: take 100_000, pool 900_000, entitlement floor(900_000*30/3600) = 7_500. Period 2: bob 30 + 60 = 90 s; take 500_000, pool 4_500_000, entitlement floor(4_500_000*90/3600) = 112_500. End: escrow 6_000_000 - 7_500 - 112_500 = 5_880_000 = treasury 600_000 + eventPool (892_500 + 4_387_500 = 5_280_000).",
+  "rulebook": "1.0.0",
+  "params": "solana-devnet",
+  "covers": ["settlement", "closed-pools", "PeriodNotCovered", "period-split", "invariant-3"],
+  "steps": [
+    {
+      "now": "1795824000",
+      "action": {"type": "Initialize", "admin": "admin", "athBandSeed": "4100"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "alice", "amount": "10000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "bob", "amount": "10000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "alice"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "bob"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "OpenPeriod", "p": "1"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "OpenPeriod", "p": "2"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "alice", "p": "1", "i": "4096", "amount": "1000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "bob", "p": "2", "i": "4096", "amount": "5000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795831170",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795831170"}},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795831230",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795831230"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4096].secs": "30",
+          "slot[2,4096].secs": "30"
+        }
+      }
+    },
+    {
+      "now": "1795831230",
+      "action": {"type": "ClaimRent", "user": "alice", "p": "1", "i": "4096"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "period[1].pool": "900000",
+          "period[1].entitlement": "7500",
+          "wallet[alice]": "9007500",
+          "config.ledger.treasury": "100000",
+          "config.ledger.eventPool": "892500"
+        }
+      }
+    },
+    {
+      "now": "1795831230",
+      "action": {"type": "ClaimRent", "user": "bob", "p": "2", "i": "4096"},
+      "expect": {"ok": false, "error": "PeriodNotCovered"},
+      "notes": "period 2 ends at T(3)"
+    },
+    {
+      "now": "1795834800",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795834800"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[2,4096].secs": "90"
+        }
+      }
+    },
+    {
+      "now": "1795834800",
+      "action": {"type": "ClaimRent", "user": "bob", "p": "2", "i": "4096"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "period[2].pool": "4500000",
+          "period[2].entitlement": "112500",
+          "wallet[bob]": "5112500",
+          "config.ledger.treasury": "600000",
+          "config.ledger.eventPool": "5280000",
+          "escrow": "5880000",
+          "period[1].claimedTotal": "7500"
+        }
+      }
+    }
+  ]
+}

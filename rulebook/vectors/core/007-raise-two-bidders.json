@@ -1,0 +1,150 @@
+{
+  "name": "minimum raise with two prior bidders at near, mid and far distance",
+  "description": "bidderCount before carol's bid is 2 (alice, bob), so bidderDiscount = 125. lastObs.band = 4096. Slots: band 4096 (d = 0, near, -250), band 4085 (d = 11, mid, -125), band 4296 (d = 200, far, 0). Bob's raise to 2_000_001 is far above every minimum. Carol's minimum over top 2_000_001: near raise 625: 2_000_001*10625 = 21_250_010_625 -> 2_125_001.0625 -> 2_125_002; mid raise 750: 2_000_001*10750 = 21_500_010_750 -> 2_150_001.075 -> 2_150_002; far raise 875: 2_000_001*10875 = 21_750_010_875 -> 2_175_001.0875 -> 2_175_002. End: refunds alice 3_000_000, bob 6_000_003; sumTop 2_125_002+2_150_002+2_175_002 = 6_450_006; escrow 15_450_009 = 3_000_000 + 6_000_003 + 6_450_006.",
+  "rulebook": "1.0.0",
+  "params": "solana-devnet",
+  "covers": ["Bid", "BidTooLow", "raise-2-bidders-near", "raise-2-bidders-mid", "raise-2-bidders-far", "invariant-3"],
+  "steps": [
+    {
+      "now": "1795824000",
+      "action": {"type": "Initialize", "admin": "admin", "athBandSeed": "4100"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "alice", "amount": "100000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "bob", "amount": "100000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "carol", "amount": "100000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "alice"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "bob"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "carol"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "OpenPeriod", "p": "1"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795824000"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "config.lastObs.band": "4096",
+          "config.lastObs.time": "1795824000"
+        }
+      },
+      "notes": "price 6000000000000 is in band 4096 [5997653271575, 6003650924847); sets lastObs.band = 4096"
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "alice", "p": "1", "i": "4096", "amount": "1000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "alice", "p": "1", "i": "4085", "amount": "1000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "alice", "p": "1", "i": "4296", "amount": "1000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "bob", "p": "1", "i": "4096", "amount": "2000001"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4096].bidderCount": "2"
+        }
+      }
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "bob", "p": "1", "i": "4085", "amount": "2000001"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "bob", "p": "1", "i": "4296", "amount": "2000001"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "carol", "p": "1", "i": "4096", "amount": "2125001"},
+      "expect": {"ok": false, "error": "BidTooLow"},
+      "notes": "d = 0: near"
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "carol", "p": "1", "i": "4096", "amount": "2125002"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4096].topBidder": "carol",
+          "slot[1,4096].bidderCount": "3"
+        }
+      }
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "carol", "p": "1", "i": "4085", "amount": "2150001"},
+      "expect": {"ok": false, "error": "BidTooLow"},
+      "notes": "d = |4085-4096| = 11: mid"
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "carol", "p": "1", "i": "4085", "amount": "2150002"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4085].topBid": "2150002"
+        }
+      }
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "carol", "p": "1", "i": "4296", "amount": "2175001"},
+      "expect": {"ok": false, "error": "BidTooLow"},
+      "notes": "d = 200: far"
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "carol", "p": "1", "i": "4296", "amount": "2175002"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4296].topBid": "2175002",
+          "player[alice].refundAmount": "3000000",
+          "player[bob].refundAmount": "6000003",
+          "period[1].sumTop": "6450006",
+          "wallet[carol]": "93549994",
+          "escrow": "15450009"
+        }
+      }
+    }
+  ]
+}

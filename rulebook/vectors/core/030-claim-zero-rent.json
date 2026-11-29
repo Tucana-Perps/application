@@ -1,0 +1,93 @@
+{
+  "name": "an owner with zero seconds claims 0, which still counts for the sweep",
+  "description": "Times: genesis 1795824000, periodLen 3600, so T(0)=1795824000, T(1)=1795827600, T(2)=1795831200, T(3)=1795834800. CONTRACT ClaimRent: amount may be 0 and the claim still marks the slot claimed and counts in claimedCount. Sweep needs claimedCount == bidSlotCount, so the zero claim is what unblocks it. Price never visits band 4096. sumTop 2_000_000: take 200_000, pool 1_800_000, entitlement 0, eventShare 1_800_000.",
+  "rulebook": "1.0.0",
+  "params": "solana-devnet",
+  "covers": ["ClaimRent", "zero-rent", "SweepNotAllowed", "AlreadyClaimed", "Sweep", "invariant-3"],
+  "steps": [
+    {
+      "now": "1795824000",
+      "action": {"type": "Initialize", "admin": "admin", "athBandSeed": "4100"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "alice", "amount": "100000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "alice"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "OpenPeriod", "p": "1"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "alice", "p": "1", "i": "4096", "amount": "2000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795827600",
+      "action": {"type": "Checkpoint", "obs": {"price": "6006000000000", "time": "1795827600"}},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795831200",
+      "action": {"type": "Checkpoint", "obs": {"price": "6006000000000", "time": "1795831200"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "period[1].unownedSecs": "60",
+          "period[1].ownedSecs": "0"
+        }
+      }
+    },
+    {
+      "now": "1795831200",
+      "action": {"type": "Sweep", "p": "1"},
+      "expect": {"ok": false, "error": "SweepNotAllowed"},
+      "notes": "claimedCount 0 != bidSlotCount 1"
+    },
+    {
+      "now": "1795831200",
+      "action": {"type": "ClaimRent", "user": "alice", "p": "1", "i": "4096"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4096].claimed": true,
+          "period[1].claimedCount": "1",
+          "period[1].claimedTotal": "0",
+          "period[1].entitlement": "0",
+          "period[1].pool": "1800000",
+          "wallet[alice]": "98000000",
+          "config.ledger.treasury": "200000",
+          "config.ledger.eventPool": "1800000"
+        },
+        "events": [
+          {"type": "RentClaimed", "user": "alice", "p": "1", "i": "4096", "amount": "0"}
+        ]
+      }
+    },
+    {
+      "now": "1795831200",
+      "action": {"type": "ClaimRent", "user": "alice", "p": "1", "i": "4096"},
+      "expect": {"ok": false, "error": "AlreadyClaimed"}
+    },
+    {
+      "now": "1795831200",
+      "action": {"type": "Sweep", "p": "1"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "period[1].swept": true,
+          "config.ledger.eventPool": "1800000",
+          "escrow": "2000000"
+        }
+      }
+    }
+  ]
+}

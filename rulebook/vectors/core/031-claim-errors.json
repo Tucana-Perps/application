@@ -1,0 +1,158 @@
+{
+  "name": "claim checks and their order",
+  "description": "Times: genesis 1795824000, periodLen 3600, so T(0)=1795824000, T(1)=1795827600, T(2)=1795831200, T(3)=1795834800. CONTRACT ClaimRent checks: 1 PeriodNotOpen, 2 NoTopBid (slot missing or no top bid), 3 NotWinner, 4 PeriodNotCovered, 5 AlreadyClaimed. alice was outbid by bob on (1,4096); carol owns (1,4097); nobody bid on (1,4099); dave is not registered (ClaimRent has no registration check, so he gets NotWinner). bob 30 s, carol 60 s. sumTop 2_100_000: take 210_000, pool 1_890_000, entitlement floor(1_890_000*90/3600) = 47_250; bob 15_750, carol 31_500. End: escrow 3_100_000 - 47_250 = 3_052_750 = refund alice 1_000_000 + treasury 210_000 + eventPool 1_842_750.",
+  "rulebook": "1.0.0",
+  "params": "solana-devnet",
+  "covers": ["ClaimRent", "PeriodNotOpen", "NoTopBid", "NotWinner", "PeriodNotCovered", "AlreadyClaimed", "check-order", "invariant-3"],
+  "steps": [
+    {
+      "now": "1795824000",
+      "action": {"type": "Initialize", "admin": "admin", "athBandSeed": "4100"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "alice", "amount": "10000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "bob", "amount": "10000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "carol", "amount": "10000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "alice"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "bob"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "carol"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "OpenPeriod", "p": "1"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "alice", "p": "1", "i": "4096", "amount": "1000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "bob", "p": "1", "i": "4096", "amount": "1100000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "carol", "p": "1", "i": "4097", "amount": "1000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795827600",
+      "action": {"type": "Checkpoint", "obs": {"price": "6000000000000", "time": "1795827600"}},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795827630",
+      "action": {"type": "Checkpoint", "obs": {"price": "6006000000000", "time": "1795827630"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4096].secs": "30"
+        }
+      }
+    },
+    {
+      "now": "1795827630",
+      "action": {"type": "ClaimRent", "user": "bob", "p": "5", "i": "4096"},
+      "expect": {"ok": false, "error": "PeriodNotOpen"},
+      "notes": "also no slot"
+    },
+    {
+      "now": "1795827630",
+      "action": {"type": "ClaimRent", "user": "carol", "p": "1", "i": "4099"},
+      "expect": {"ok": false, "error": "NoTopBid"},
+      "notes": "also not winner, not covered"
+    },
+    {
+      "now": "1795827630",
+      "action": {"type": "ClaimRent", "user": "alice", "p": "1", "i": "4096"},
+      "expect": {"ok": false, "error": "NotWinner"},
+      "notes": "outbid; also not covered"
+    },
+    {
+      "now": "1795827630",
+      "action": {"type": "ClaimRent", "user": "bob", "p": "1", "i": "4096"},
+      "expect": {"ok": false, "error": "PeriodNotCovered"}
+    },
+    {
+      "now": "1795831200",
+      "action": {"type": "Checkpoint", "obs": {"price": "6006000000000", "time": "1795831200"}},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4097].secs": "60",
+          "period[1].ownedSecs": "90"
+        }
+      }
+    },
+    {
+      "now": "1795831200",
+      "action": {"type": "ClaimRent", "user": "bob", "p": "1", "i": "4096"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "period[1].pool": "1890000",
+          "period[1].entitlement": "47250",
+          "period[1].claimedTotal": "15750",
+          "wallet[bob]": "8915750"
+        }
+      },
+      "notes": "floor(1_890_000*30/3600) = 15_750; 10_000_000 - 1_100_000 + 15_750"
+    },
+    {
+      "now": "1795831200",
+      "action": {"type": "ClaimRent", "user": "bob", "p": "1", "i": "4096"},
+      "expect": {"ok": false, "error": "AlreadyClaimed"}
+    },
+    {
+      "now": "1795831200",
+      "action": {"type": "ClaimRent", "user": "alice", "p": "1", "i": "4096"},
+      "expect": {"ok": false, "error": "NotWinner"}
+    },
+    {
+      "now": "1795831200",
+      "action": {"type": "ClaimRent", "user": "dave", "p": "1", "i": "4097"},
+      "expect": {"ok": false, "error": "NotWinner"}
+    },
+    {
+      "now": "1795831200",
+      "action": {"type": "ClaimRent", "user": "carol", "p": "1", "i": "4097"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "period[1].claimedTotal": "47250",
+          "period[1].claimedCount": "2",
+          "wallet[carol]": "9031500",
+          "config.ledger.treasury": "210000",
+          "config.ledger.eventPool": "1842750",
+          "escrow": "3052750"
+        }
+      },
+      "notes": "floor(1_890_000*60/3600) = 31_500"
+    }
+  ]
+}

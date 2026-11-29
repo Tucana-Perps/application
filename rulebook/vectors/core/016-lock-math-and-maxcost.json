@@ -1,0 +1,140 @@
+{
+  "name": "lock price rounding, maxCost boundary and lock check order",
+  "description": "Times: genesis 1795824000, periodLen 3600, so T(0)=1795824000, T(1)=1795827600, T(2)=1795831200, T(3)=1795834800. CONTRACT Lock: L = ceil(top*12000/10000), F = ceil(L*500/10000). Top 1_000_001: 1_000_001*12000/10000 = 1_200_001.2 -> L = 1_200_002; 1_200_002*500/10000 = 60_000.1 -> F = 60_001; L+F = 1_260_003. maxCost = 1_260_003 passes, 1_260_002 fails (LockCostExceedsMax: L+F > maxCost). Top 1_000_000: L = 1_200_000, F = 60_000, L+F = 1_260_000. Check 9 (LockCostExceedsMax) comes before check 10 (InsufficientFunds). Effects: wallet pays L+F, treasury += F, old top refunded, sumTop += L - oldTop, locked = true, later bids and locks fail with SlotLocked. End: refunds alice 2_000_001; sumTop 1_200_002+1_200_000 = 2_400_002; treasury 120_001; escrow 2_000_001 + 1_260_003 + 1_260_000 = 4_520_004 = 2_000_001 + 2_400_002 + 120_001.",
+  "rulebook": "1.0.0",
+  "params": "solana-devnet",
+  "covers": ["Lock", "lock-ceil", "LockCostExceedsMax", "SlotLocked", "InsufficientFunds", "check-order", "Locked", "invariant-3"],
+  "steps": [
+    {
+      "now": "1795824000",
+      "action": {"type": "Initialize", "admin": "admin", "athBandSeed": "4100"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "alice", "amount": "100000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "bob", "amount": "10000000"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Fund", "user": "carol", "amount": "1259999"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "alice"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "bob"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Register", "user": "carol"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "OpenPeriod", "p": "1"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "alice", "p": "1", "i": "4096", "amount": "1000001"},
+      "expect": {"ok": true}
+    },
+    {
+      "now": "1795824000",
+      "action": {"type": "Bid", "user": "alice", "p": "1", "i": "4097", "amount": "1000000"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "period[1].sumTop": "2000001"
+        }
+      }
+    },
+    {
+      "now": "1795827000",
+      "action": {"type": "Lock", "user": "bob", "p": "1", "i": "4096", "maxCost": "1260002"},
+      "expect": {"ok": false, "error": "LockCostExceedsMax"},
+      "notes": "one less than L+F"
+    },
+    {
+      "now": "1795827000",
+      "action": {"type": "Lock", "user": "bob", "p": "1", "i": "4096", "maxCost": "1260003"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4096].topBidder": "bob",
+          "slot[1,4096].topBid": "1200002",
+          "slot[1,4096].locked": true,
+          "slot[1,4096].bidderCount": "2",
+          "player[alice].refundAmount": "1000001",
+          "period[1].sumTop": "2200002",
+          "config.ledger.treasury": "60001",
+          "wallet[bob]": "8739997",
+          "escrow": "3260004"
+        },
+        "events": [
+          {"type": "Locked", "user": "bob", "p": "1", "i": "4096", "lockBid": "1200002", "fee": "60001"}
+        ]
+      },
+      "notes": "maxCost == L+F passes; sumTop 2_000_001 + 1_200_002 - 1_000_001; bob 10_000_000 - 1_260_003"
+    },
+    {
+      "now": "1795827000",
+      "action": {"type": "Lock", "user": "carol", "p": "1", "i": "4096", "maxCost": "10000000"},
+      "expect": {"ok": false, "error": "SlotLocked"}
+    },
+    {
+      "now": "1795827000",
+      "action": {"type": "Bid", "user": "alice", "p": "1", "i": "4096", "amount": "5000000"},
+      "expect": {"ok": false, "error": "SlotLocked"}
+    },
+    {
+      "now": "1795827000",
+      "action": {"type": "Lock", "user": "carol", "p": "1", "i": "4097", "maxCost": "1259999"},
+      "expect": {"ok": false, "error": "LockCostExceedsMax"},
+      "notes": "L+F = 1_260_000 > 1_259_999; carol's wallet 1_259_999 is also short (check 9 first)"
+    },
+    {
+      "now": "1795827000",
+      "action": {"type": "Lock", "user": "carol", "p": "1", "i": "4097", "maxCost": "1260000"},
+      "expect": {"ok": false, "error": "InsufficientFunds"},
+      "notes": "wallet 1_259_999 < 1_260_000"
+    },
+    {
+      "now": "1795827000",
+      "action": {"type": "Fund", "user": "carol", "amount": "1"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "wallet[carol]": "1260000"
+        }
+      }
+    },
+    {
+      "now": "1795827000",
+      "action": {"type": "Lock", "user": "carol", "p": "1", "i": "4097", "maxCost": "1260000"},
+      "expect": {
+        "ok": true,
+        "state": {
+          "slot[1,4097].topBidder": "carol",
+          "slot[1,4097].topBid": "1200000",
+          "wallet[carol]": "0",
+          "player[alice].refundAmount": "2000001",
+          "period[1].sumTop": "2400002",
+          "config.ledger.treasury": "120001",
+          "escrow": "4520004"
+        }
+      }
+    }
+  ]
+}
