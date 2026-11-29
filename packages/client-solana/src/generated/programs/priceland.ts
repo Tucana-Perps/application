@@ -106,7 +106,7 @@ import {
 } from "../pdas/index.js";
 
 export const PRICELAND_PROGRAM_ADDRESS =
-  "4x3oXdLeCbuWzPXBZa884P1XsmgcxXeceVA38hyw955D" as Address<"4x3oXdLeCbuWzPXBZa884P1XsmgcxXeceVA38hyw955D">;
+  "GSJhnAUY7XrwPnmW7jLJGBNP5utHqD3BbQK7QBArKyNZ" as Address<"GSJhnAUY7XrwPnmW7jLJGBNP5utHqD3BbQK7QBArKyNZ">;
 
 export enum PricelandAccount {
   Config,
@@ -447,7 +447,7 @@ export function identifyPricelandInstruction(
 }
 
 export type ParsedPricelandInstruction<
-  TProgram extends string = "4x3oXdLeCbuWzPXBZa884P1XsmgcxXeceVA38hyw955D",
+  TProgram extends string = "GSJhnAUY7XrwPnmW7jLJGBNP5utHqD3BbQK7QBArKyNZ",
 > =
   | ({
       instructionType: PricelandInstruction.AdminInitialize;

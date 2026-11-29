@@ -5,7 +5,7 @@ import type { DataSourceKind } from "./data/types";
 
 const DEFAULT_RPC = "https://api.devnet.solana.com";
 /** The PriceLand program on devnet (programs/priceland, declare_id!). */
-export const DEFAULT_PROGRAM_ID = "4x3oXdLeCbuWzPXBZa884P1XsmgcxXeceVA38hyw955D";
+export const DEFAULT_PROGRAM_ID = "GSJhnAUY7XrwPnmW7jLJGBNP5utHqD3BbQK7QBArKyNZ";
 
 function wsFromHttp(url: string): string {
   return url.replace(/^http(s?):\/\//, (_m, s: string) => `ws${s}://`);

@@ -16,7 +16,7 @@ pub mod util;
 
 pub use instructions::*;
 
-declare_id!("4x3oXdLeCbuWzPXBZa884P1XsmgcxXeceVA38hyw955D");
+declare_id!("GSJhnAUY7XrwPnmW7jLJGBNP5utHqD3BbQK7QBArKyNZ");
 
 #[program]
 pub mod priceland {

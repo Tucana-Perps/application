@@ -1,5 +1,5 @@
 {
-  "address": "4x3oXdLeCbuWzPXBZa884P1XsmgcxXeceVA38hyw955D",
+  "address": "GSJhnAUY7XrwPnmW7jLJGBNP5utHqD3BbQK7QBArKyNZ",
   "metadata": {
     "name": "priceland",
     "version": "0.1.0",
@@ -78,7 +78,7 @@
         },
         {
           "name": "program",
-          "address": "4x3oXdLeCbuWzPXBZa884P1XsmgcxXeceVA38hyw955D"
+          "address": "GSJhnAUY7XrwPnmW7jLJGBNP5utHqD3BbQK7QBArKyNZ"
         },
         {
           "name": "program_data"

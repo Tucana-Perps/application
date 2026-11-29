@@ -7,11 +7,11 @@ package_manager = "pnpm"
 resolution = true
 skip-lint = false
 
-[programs.localnet]
-priceland = "4x3oXdLeCbuWzPXBZa884P1XsmgcxXeceVA38hyw955D"
-
 [programs.devnet]
-priceland = "4x3oXdLeCbuWzPXBZa884P1XsmgcxXeceVA38hyw955D"
+priceland = "GSJhnAUY7XrwPnmW7jLJGBNP5utHqD3BbQK7QBArKyNZ"
+
+[programs.localnet]
+priceland = "GSJhnAUY7XrwPnmW7jLJGBNP5utHqD3BbQK7QBArKyNZ"
 
 [provider]
 cluster = "localnet"
@@ -19,3 +19,5 @@ wallet = "~/.config/solana/id.json"
 
 [scripts]
 test = "cargo test -p solana-vectors"
+
+[hooks]

@@ -60,7 +60,7 @@ export type AdminInitializeInstruction<
   TAccountEscrow extends string | AccountMeta<string> = string,
   TAccountUsdcMint extends string | AccountMeta<string> = string,
   TAccountProgram extends string | AccountMeta<string> =
-    "4x3oXdLeCbuWzPXBZa884P1XsmgcxXeceVA38hyw955D",
+    "GSJhnAUY7XrwPnmW7jLJGBNP5utHqD3BbQK7QBArKyNZ",
   TAccountProgramData extends string | AccountMeta<string> = string,
   TAccountTokenProgram extends string | AccountMeta<string> =
     "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
@@ -279,7 +279,7 @@ export async function getAdminInitializeInstructionAsync<
   }
   if (!accounts.program.value) {
     accounts.program.value =
-      "4x3oXdLeCbuWzPXBZa884P1XsmgcxXeceVA38hyw955D" as Address<"4x3oXdLeCbuWzPXBZa884P1XsmgcxXeceVA38hyw955D">;
+      "GSJhnAUY7XrwPnmW7jLJGBNP5utHqD3BbQK7QBArKyNZ" as Address<"GSJhnAUY7XrwPnmW7jLJGBNP5utHqD3BbQK7QBArKyNZ">;
   }
   if (!accounts.tokenProgram.value) {
     accounts.tokenProgram.value =
@@ -479,7 +479,7 @@ export function getAdminInitializeInstruction<
   // Resolve default values.
   if (!accounts.program.value) {
     accounts.program.value =
-      "4x3oXdLeCbuWzPXBZa884P1XsmgcxXeceVA38hyw955D" as Address<"4x3oXdLeCbuWzPXBZa884P1XsmgcxXeceVA38hyw955D">;
+      "GSJhnAUY7XrwPnmW7jLJGBNP5utHqD3BbQK7QBArKyNZ" as Address<"GSJhnAUY7XrwPnmW7jLJGBNP5utHqD3BbQK7QBArKyNZ">;
   }
   if (!accounts.tokenProgram.value) {
     accounts.tokenProgram.value =
