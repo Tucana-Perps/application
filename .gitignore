@@ -26,3 +26,6 @@ test-ledger/
 *.pem
 gitleaks-report*
 *.sarif
+
+# Agent worktrees
+.claude/worktrees/
