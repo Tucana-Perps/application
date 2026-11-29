@@ -1,0 +1,31 @@
+{
+  "name": "@priceland/ops",
+  "version": "0.1.0",
+  "private": true,
+  "description": "PriceLand deploy and setup tooling: ATH seed, demo USDC mint, admin_initialize, period warm-up (run via scripts/deploy)",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "ath-seed": "jiti src/ath-seed.ts",
+    "create-mint": "jiti src/create-mint.ts",
+    "initialize": "jiti src/initialize.ts",
+    "open-periods": "jiti src/open-periods.ts",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@priceland/client-solana": "workspace:*",
+    "@priceland/engine": "workspace:*",
+    "@solana-program/system": "0.16.0",
+    "@solana-program/token": "0.18.0",
+    "@solana/kit": "8.6.0",
+    "jiti": "2.7.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  }
+}

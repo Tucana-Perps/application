@@ -154,6 +154,37 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@22.20.7)(vite@8.3.8(@types/node@22.20.7)(jiti@2.7.0))
 
+  packages/ops:
+    dependencies:
+      '@priceland/client-solana':
+        specifier: workspace:*
+        version: link:../client-solana
+      '@priceland/engine':
+        specifier: workspace:*
+        version: link:../engine
+      '@solana-program/system':
+        specifier: 0.16.0
+        version: 0.16.0(@solana/kit@8.6.0(typescript@5.9.3))
+      '@solana-program/token':
+        specifier: 0.18.0
+        version: 0.18.0(@solana/kit@8.6.0(typescript@5.9.3))
+      '@solana/kit':
+        specifier: 8.6.0
+        version: 8.6.0(typescript@5.9.3)
+      jiti:
+        specifier: 2.7.0
+        version: 2.7.0
+    devDependencies:
+      '@types/node':
+        specifier: 22.20.7
+        version: 22.20.7
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@22.20.7)(vite@8.3.8(@types/node@22.20.7)(jiti@2.7.0))
+
   services/keeper:
     dependencies:
       '@priceland/client-solana':
