@@ -389,21 +389,25 @@ export function replayVector(vector: unknown, opts: ReplayOptions): ReplayResult
         }
         if (expect.events !== undefined) {
           const got = result.events.map(encodeEvent);
+          // Matching rule (rulebook/vectors/README.md): every listed event must match a distinct
+          // emitted event with the same type and every listed field equal. Unlisted fields are
+          // ignored, extra emitted events are allowed, and order is not checked.
           if (!Array.isArray(expect.events)) failures.push(`${label}: expect.events must be an array`);
-          else if (expect.events.length !== got.length) {
-            failures.push(`${label}: expected ${expect.events.length} events, got ${got.length}: ${canonicalJson(got)}`);
-          } else {
+          else {
+            const used = new Set<number>();
             expect.events.forEach((want, j) => {
-              const g = got[j] as JsonObject;
               if (!isObject(want)) {
                 failures.push(`${label}: expect.events[${j}] must be an object`);
                 return;
               }
-              for (const [key, wv] of Object.entries(want)) {
-                const w = canonicalJson(normalizeExpected(wv));
-                const gv = canonicalJson(g[key] === undefined ? null : (g[key] as Json));
-                if (g[key] === undefined || w !== gv) failures.push(`${label}: events[${j}].${key} expected ${w}, got ${gv}`);
-              }
+              const matches = (g: JsonObject): boolean =>
+                Object.entries(want).every(([key, wv]) => {
+                  const w = canonicalJson(normalizeExpected(wv));
+                  return g[key] !== undefined && w === canonicalJson(g[key] as Json);
+                });
+              const idx = got.findIndex((g, gi) => !used.has(gi) && matches(g as JsonObject));
+              if (idx < 0) failures.push(`${label}: expect.events[${j}] ${canonicalJson(want as Json)} matched no emitted event: ${canonicalJson(got)}`);
+              else used.add(idx);
             });
           }
         }

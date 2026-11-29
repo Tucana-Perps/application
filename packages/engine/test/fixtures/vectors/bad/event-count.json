@@ -137,7 +137,16 @@
           "slot[100,4211].topBidder": null,
           "wallet[carol]": "0"
         },
-        "events": []
+        "events": [
+          {
+            "type": "Locked",
+            "user": "bob"
+          },
+          {
+            "type": "Locked",
+            "user": "bob"
+          }
+        ]
       }
     },
     {

@@ -47,8 +47,8 @@ describe("vector runner self-test", () => {
     "wrong-error": /step 7 \(Lock\): expected error InsufficientFunds, got LockCostExceedsMax/,
     "expects-ok-but-rejected": /step 7 \(Lock\): expected ok, got LockCostExceedsMax/,
     "expects-error-but-ok": /step 8 \(Lock\): expected error SlotLocked, got ok/,
-    "wrong-event": /step 8 \(Lock\): events\[0\].fee expected "1", got "600000"/,
-    "event-count": /step 8 \(Lock\): expected 0 events, got 1/,
+    "wrong-event": /step 8 \(Lock\): expect.events\[0\] .*"fee":"1".* matched no emitted event/,
+    "event-count": /step 8 \(Lock\): expect.events\[1\] .* matched no emitted event/,
     "unknown-path": /step 8 \(Lock\): no field owner/,
     "major-version": /rulebook 2.0.0/,
   };
