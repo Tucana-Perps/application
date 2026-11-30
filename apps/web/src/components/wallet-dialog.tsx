@@ -1,8 +1,8 @@
 "use client";
 
-import { useConnect, useIsWalletReady, useWallets } from "@solana/kit-plugin-wallet/react";
+import { useConnect, useDisconnect, useIsWalletReady, useWallets } from "@solana/kit-plugin-wallet/react";
 import { Loader2, Wallet } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useApp } from "@/lib/hooks";
 import { FaucetLinks } from "./faucet-links";
@@ -20,6 +20,16 @@ export function WalletDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   const wallets = useWallets(client);
   const ready = useIsWalletReady(client);
   const { dispatch: connect, isRunning, error } = useConnect(client);
+  const { dispatch: disconnect } = useDisconnect(client);
+  // The wallet's connect() resolves only when the user answers its pop-up, which can be hidden
+  // (wallet locked, pop-up behind the browser). Name the wallet we're waiting on and offer a way out.
+  const [pending, setPending] = useState<string | null>(null);
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!isRunning) return;
+    const t = setTimeout(() => setSlow(true), 8000);
+    return () => clearTimeout(t);
+  }, [isRunning]);
 
   useEffect(() => {
     if (error) toast.error("Wallet connection failed", { description: error instanceof Error ? error.message : String(error) });
@@ -69,7 +79,11 @@ export function WalletDialog({ open, onOpenChange }: { open: boolean; onOpenChan
               key={w.name}
               type="button"
               disabled={isRunning}
-              onClick={() => connect(w)}
+              onClick={() => {
+                setPending(w.name);
+                setSlow(false);
+                connect(w);
+              }}
               className="hover:border-live/60 hover:bg-accent flex items-center gap-3 rounded-md border border-border bg-background/40 px-3 py-2.5 text-left transition-colors disabled:opacity-50"
             >
               {w.icon ? (
@@ -84,6 +98,23 @@ export function WalletDialog({ open, onOpenChange }: { open: boolean; onOpenChan
             </button>
           ))}
         </div>
+
+        {isRunning && (
+          <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-background/40 px-3 py-2 text-sm">
+            <span className="text-muted-foreground">
+              {slow
+                ? `Still waiting for ${pending ?? "your wallet"}. Open the extension: unlock it and approve the request, or cancel and try again.`
+                : `Approve the connection in ${pending ?? "your wallet"}.`}
+            </span>
+            <button
+              type="button"
+              onClick={() => disconnect()}
+              className="hover:bg-accent shrink-0 rounded-md border border-border px-2.5 py-1 font-medium"
+            >
+              Cancel
+            </button>
+          </div>
+        )}
 
         <FaucetLinks className="border-t border-border pt-3" />
       </DialogContent>
