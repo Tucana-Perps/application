@@ -4,12 +4,19 @@
 import {
   compileTransaction,
   getBase64EncodedWireTransaction,
+  getTransactionMessageLoadedAccountsDataSizeLimit,
+  setTransactionMessageComputeUnitLimit,
   setTransactionMessageLifetimeUsingBlockhash,
+  setTransactionMessageLoadedAccountsDataSizeLimit,
   type Instruction,
 } from "@solana/kit";
 import { explainError, ruleError } from "../errors";
 import type { AppClient } from "../solana-client";
 import type { SimulationResult } from "./types";
+
+/** Solana's per-transaction maximums. */
+const MAX_COMPUTE_UNITS = 1_400_000;
+const MAX_LOADED_ACCOUNTS_BYTES = 64 * 1024 * 1024;
 
 /** Anchor framework errors a player can hit (account checks that run before the rulebook checks). */
 const ANCHOR_ERRORS: Record<number, [string, string]> = {
@@ -46,9 +53,16 @@ export async function planAndSimulate(
   client: AppClient,
   instructions: Instruction[],
 ): Promise<{ message: Awaited<ReturnType<AppClient["planTransaction"]>>; simulation: SimulationResult }> {
-  const message = await client.planTransaction(instructions);
+  const planned = await client.planTransaction(instructions);
+  // planTransaction fills a provisional compute-unit limit of 0 (and a loaded-accounts size of 0),
+  // meant to be estimated at send time. Simulating that message as-is always fails with
+  // ComputationalBudgetExceeded, so simulate with the maximum limits, then size them from the result.
+  let forSim = setTransactionMessageComputeUnitLimit(MAX_COMPUTE_UNITS, planned);
+  if (getTransactionMessageLoadedAccountsDataSizeLimit(planned) !== undefined) {
+    forSim = setTransactionMessageLoadedAccountsDataSizeLimit(MAX_LOADED_ACCOUNTS_BYTES, forSim);
+  }
   const { value: blockhash } = await client.rpc.getLatestBlockhash({ commitment: "confirmed" }).send();
-  const withLifetime = setTransactionMessageLifetimeUsingBlockhash(blockhash, message);
+  const withLifetime = setTransactionMessageLifetimeUsingBlockhash(blockhash, forSim);
   const wire = getBase64EncodedWireTransaction(compileTransaction(withLifetime));
   const { value } = await client.rpc
     .simulateTransaction(wire, { encoding: "base64", sigVerify: false, replaceRecentBlockhash: true, commitment: "confirmed" })
@@ -56,7 +70,12 @@ export async function planAndSimulate(
   const logs = [...(value.logs ?? [])];
   if (value.err) {
     const { error, message: text } = mapTransactionError(value.err);
-    return { message, simulation: { ok: false, error, message: text, logs } };
+    return { message: forSim, simulation: { ok: false, error, message: text, logs } };
   }
-  return { message, simulation: { ok: true, logs, unitsConsumed: value.unitsConsumed ?? null } };
+  const used = value.unitsConsumed ?? null;
+  // The signed message gets a limit sized from the simulation, with headroom (state can move between
+  // simulating and landing), never above the maximum.
+  const limit = used === null ? MAX_COMPUTE_UNITS : Math.min(MAX_COMPUTE_UNITS, Math.ceil(Number(used) * 1.2) + 5_000);
+  const message = setTransactionMessageComputeUnitLimit(limit, forSim);
+  return { message, simulation: { ok: true, logs, unitsConsumed: used } };
 }
