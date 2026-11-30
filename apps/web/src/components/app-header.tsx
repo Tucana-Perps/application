@@ -10,13 +10,14 @@ import { DEVNET_PARAMS } from "@/lib/params";
 import { explorerAddressUrl } from "@/lib/solana-client";
 import { cn } from "@/lib/utils";
 import { FaucetLinks } from "./faucet-links";
+import { TourButton } from "./onboarding-tour";
 import { Button } from "./ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
 const NAV = [
-  { href: "/", label: "Land" },
-  { href: "/my-land", label: "My land" },
-  { href: "/pools", label: "Pools" },
+  { href: "/", label: "Land", tour: "nav-land" },
+  { href: "/my-land", label: "My land", tour: "nav-my-land" },
+  { href: "/pools", label: "Pools", tour: "nav-pools" },
 ];
 
 export function DevnetBanner() {
@@ -29,7 +30,7 @@ export function DevnetBanner() {
         ? "on-chain program"
         : "program not initialized";
   return (
-    <div className="sticky top-0 z-40 flex h-7 items-center overflow-hidden border-b border-live/40 bg-[oklch(0.2_0.03_70)] text-[11px] font-semibold tracking-[0.16em] text-live uppercase">
+    <div data-tour="devnet-banner" className="sticky top-0 z-40 flex h-7 items-center overflow-hidden border-b border-live/40 bg-[oklch(0.2_0.03_70)] text-[11px] font-semibold tracking-[0.16em] text-live uppercase">
       <div className="devnet-stripes h-full w-10 shrink-0" aria-hidden />
       <div className="flex min-w-0 flex-1 items-center justify-center gap-3 px-3">
         <span>Devnet</span>
@@ -58,7 +59,7 @@ export function PriceTicker() {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <div className="flex items-center gap-2.5" aria-live="polite">
+        <div data-tour="price" className="flex items-center gap-2.5" aria-live="polite">
           <span className={cn("relative flex size-2", status === "live" ? "text-live" : status === "stale" ? "text-down" : "text-faint")}>
             {status === "live" && <span className="absolute inline-flex size-full animate-ping rounded-full bg-current opacity-50" />}
             <span className="relative inline-flex size-2 rounded-full bg-current" />
@@ -102,7 +103,7 @@ function AccountButton() {
   const { data: balance } = useWalletBalance(account.address);
   if (!account.address) {
     return (
-      <Button size="sm" onClick={openWalletDialog}>
+      <Button size="sm" onClick={openWalletDialog} data-tour="wallet">
         <Wallet /> Connect
       </Button>
     );
@@ -111,6 +112,7 @@ function AccountButton() {
     <div className="flex items-center gap-1.5">
       <FaucetLinks compact />
       <a
+        data-tour="wallet"
         href={explorerAddressUrl(account.address)}
         target="_blank"
         rel="noopener noreferrer"
@@ -145,6 +147,7 @@ export function AppHeader() {
             <Link
               key={n.href}
               href={n.href}
+              data-tour={n.tour}
               className={cn(
                 "rounded-md px-2.5 py-1.5 text-sm tracking-wide transition-colors",
                 pathname === n.href ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground",
@@ -158,6 +161,7 @@ export function AppHeader() {
           <div className="hidden md:block">
             <PriceTicker />
           </div>
+          <TourButton />
           <AccountButton />
         </div>
       </div>

@@ -1,0 +1,89 @@
+/* Onboarding tour (driver.js popover), restyled to the terminal look. Tokens come from globals.css. */
+.driver-popover.priceland-tour {
+  background: var(--panel-2);
+  color: var(--foreground);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: 0 12px 32px oklch(0 0 0 / 0.5);
+  font-family: var(--font-plex-condensed), ui-sans-serif, system-ui, sans-serif;
+  max-width: min(340px, calc(100vw - 32px));
+  padding: 14px 16px 12px;
+}
+.priceland-tour .driver-popover-title {
+  font-family: var(--font-plex-mono), ui-monospace, monospace;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--live);
+}
+.priceland-tour .driver-popover-description {
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--muted-foreground);
+  margin-top: 6px;
+}
+.priceland-tour .driver-popover-progress-text {
+  font-family: var(--font-plex-mono), ui-monospace, monospace;
+  font-size: 11px;
+  color: var(--faint);
+}
+.priceland-tour .driver-popover-footer {
+  gap: 6px;
+  margin-top: 14px;
+}
+.priceland-tour .driver-popover-navigation-btns {
+  gap: 6px;
+}
+.priceland-tour .driver-popover-footer button {
+  font-family: inherit;
+  font-size: 12.5px;
+  text-shadow: none;
+  border-radius: calc(var(--radius) - 1px);
+  padding: 4px 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--panel);
+  color: var(--foreground);
+  margin: 0;
+}
+.priceland-tour .driver-popover-footer button:hover {
+  background: var(--accent);
+}
+.priceland-tour .driver-popover-footer .driver-popover-next-btn {
+  background: var(--live);
+  border-color: var(--live);
+  color: var(--background);
+  font-weight: 600;
+}
+.priceland-tour .driver-popover-footer .driver-popover-next-btn:hover {
+  background: oklch(0.86 0.15 75);
+}
+.priceland-tour .driver-popover-footer .priceland-tour-skip {
+  background: transparent;
+  border-color: transparent;
+  color: var(--faint);
+}
+.priceland-tour .driver-popover-footer .priceland-tour-skip:hover {
+  color: var(--foreground);
+}
+.priceland-tour .driver-popover-footer button:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: 1px;
+}
+.priceland-tour .driver-popover-close-btn {
+  color: var(--faint);
+}
+.priceland-tour .driver-popover-close-btn:hover {
+  color: var(--foreground);
+}
+.priceland-tour .driver-popover-arrow-side-left.driver-popover-arrow {
+  border-left-color: var(--panel-2);
+}
+.priceland-tour .driver-popover-arrow-side-right.driver-popover-arrow {
+  border-right-color: var(--panel-2);
+}
+.priceland-tour .driver-popover-arrow-side-top.driver-popover-arrow {
+  border-top-color: var(--panel-2);
+}
+.priceland-tour .driver-popover-arrow-side-bottom.driver-popover-arrow {
+  border-bottom-color: var(--panel-2);
+}

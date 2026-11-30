@@ -132,7 +132,7 @@ export function LandGrid({ onSelectBand }: { onSelectBand?: (i: bigint) => void 
   }
 
   return (
-    <div className="flex min-h-0 flex-col rounded-lg border border-border bg-panel/70">
+    <div data-tour="grid" className="flex min-h-0 flex-col rounded-lg border border-border bg-panel/70">
       <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
         <div className="flex items-center gap-1">
           <Button size="icon-sm" variant="ghost" aria-label="Earlier periods" disabled={offset <= -6} onClick={() => setOffset((o) => o - 3)}>
@@ -173,6 +173,7 @@ export function LandGrid({ onSelectBand }: { onSelectBand?: (i: bigint) => void 
           {columns.map((c) => (
             <div
               key={`h${c.p}`}
+              data-tour={c.phase === "open" || c.phase === "lock-window" ? "hour" : undefined}
               className={cn(
                 "sticky top-0 z-20 border-b border-l border-border bg-panel px-2 py-1.5",
                 c.current && "bg-[oklch(0.22_0.03_75)]",
@@ -257,6 +258,7 @@ function Row({ i, isLive, frontier, livePrice, columns, slotMap, me, earningBand
   return (
     <>
       <div
+        data-tour={isLive ? "live-row" : undefined}
         className={cn(
           "sticky left-0 z-10 flex flex-col justify-center border-r border-b border-border bg-panel px-2",
           frontier && "frontier-hatch bg-panel",
@@ -349,6 +351,7 @@ const Cell = memo(function Cell({ p, i, slot, phase, current, isLive, frontier, 
     <button
       type="button"
       onClick={() => onSelect(p, i)}
+      data-tour={isLive && (phase === "open" || phase === "lock-window") ? "cell" : undefined}
       aria-label={`Band ${i}, period ${p}${top !== null ? `, top bid ${formatUsdcCompact(top)} USDC` : ", no bids"}`}
       className={cn(
         "group relative flex flex-col items-stretch justify-center border-b border-l border-border px-1.5 text-left font-mono leading-[1.15] tabular transition-colors outline-none",

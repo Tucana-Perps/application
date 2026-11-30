@@ -8,7 +8,7 @@ const linkClass =
 /** Devnet funds come from the public faucets: Circle for USDC (select Solana Devnet), Solana for SOL. */
 export function FaucetLinks({ className, compact = false }: { className?: string; compact?: boolean }) {
   return (
-    <div className={cn("flex items-center gap-1.5", className)}>
+    <div data-tour="faucets" className={cn("flex items-center gap-1.5", className)}>
       <a
         href={USDC_FAUCET_URL}
         target="_blank"

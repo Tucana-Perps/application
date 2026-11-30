@@ -20,7 +20,7 @@ export function LandView() {
   return (
     <div className="space-y-4">
       <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
-        <div className="h-[260px] overflow-hidden rounded-lg border border-border bg-panel/70">
+        <div data-tour="chart" className="h-[260px] overflow-hidden rounded-lg border border-border bg-panel/70">
           <PriceChart centerBand={liveBand} athBand={config?.athBand ?? null} selectedBand={selected} />
         </div>
         <HowItWorks />
@@ -49,7 +49,7 @@ function HowItWorks() {
           </li>
         </ol>
       </div>
-      <div className="rounded-md border border-live/30 bg-live-dim/50 px-3 py-2">
+      <div data-tour="rent-pool" className="rounded-md border border-live/30 bg-live-dim/50 px-3 py-2">
         <div className="label">Pool now{pNow !== null ? ` · ${formatHour(periodStart(P, pNow))}` : ""}</div>
         <div className="text-live font-mono text-xl tabular">{formatUsdc(pool)} USDC</div>
       </div>
