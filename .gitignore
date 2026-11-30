@@ -29,3 +29,5 @@ gitleaks-report*
 
 # Agent worktrees
 .claude/worktrees/
+.vercel
+.env*

@@ -3,7 +3,7 @@
 #   fly deploy . --config services/keeper/fly.toml \
 #     --dockerfile services/keeper/Dockerfile --ignorefile services/keeper/Dockerfile.dockerignore --ha=false
 
-app = "priceland-keeper" # change to your own app name
+app = "tucana-priceland-keeper"
 primary_region = "iad"
 
 [build]
@@ -11,7 +11,7 @@ primary_region = "iad"
   ignorefile = "Dockerfile.dockerignore"
 
 [env]
-  MODE = "dry-run" # switch to "send" once the program is initialized on devnet and secrets are set
+  MODE = "send"
   HEALTH_PORT = "8080"
   LOG_LEVEL = "info"
   # RPC_URL, WS_URL, KEEPER_KEYPAIR and PRICELAND_PROGRAM_ID come from `fly secrets set`.
